@@ -157,6 +157,10 @@ Código compartilhado:
 - `src/lib/permissoes.ts` — **fonte única das regras de perfil**. Middleware, sidebar e telas
   consultam a mesma matriz; nunca espalhe `if (perfil === ...)` por componente
 - `src/middleware.ts` — exige sessão em tudo que não é `/login` e aplica a matriz de rotas
+- `src/components/layout/AppShell.tsx` + `Sidebar.tsx` — além do menu, guardam duas preferências por aparelho
+  em `localStorage`: `nice-menu-recolhido` (menu escondido no desktop) e `nice-zoom-conteudo` (tamanho do texto,
+  `NIVEIS_ZOOM` 40%–150%). O tamanho é `zoom` CSS **só no contêiner do conteúdo** — o menu nunca escala — e a
+  impressão força `zoom:1`. Tooltip posicionado por `getBoundingClientRect` + `fixed` pode deslocar fora de 100%
 - `src/components/AuthProvider.tsx` — contexto com o membro logado; `useMembro()` devolve
   `{ membro, permissoes, sair }`
 - `src/lib/supabase/client.ts` e `src/lib/supabase/server.ts` — clients de **autenticação**

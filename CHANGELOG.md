@@ -8,6 +8,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Menu lateral escondível e tamanho do texto (11/12/2026)
+- Botão "Esconder menu" no topo da sidebar (desktop); com o menu escondido, um botão no canto traz ele de volta
+  e o conteúdo usa a largura toda.
+- Controle "Texto A− 100% A+" (40% a 150%) que muda só a área de conteúdo, não o menu. Clicar no % volta a 100%.
+- As duas escolhas ficam em `localStorage` por aparelho; a impressão sai sempre em 100%.
+
 ### Resumo da semana no /dashboard (11/12/2026)
 - /dashboard ganhou duas abas: **Resumo da semana** (abre primeiro, só gestor/recepcionista) e
   **Indicadores** (o painel da Fase H, sem mudança, movido para `Indicadores.tsx`).

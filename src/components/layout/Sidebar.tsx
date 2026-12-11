@@ -5,7 +5,7 @@ import { useState } from 'react'
 import {
   LayoutDashboard, ClipboardList, PlusCircle,
   Factory, Users, Users2, BarChart3, Menu, MessageCircle, X, Table2, Settings, LogOut,
-  KanbanSquare, PackageCheck, Warehouse
+  KanbanSquare, PackageCheck, Warehouse, PanelLeftClose, PanelLeftOpen, AArrowDown, AArrowUp
 } from 'lucide-react'
 import clsx from 'clsx'
 import { LogoNiceN } from '@/components/LogoNiceN'
@@ -13,6 +13,37 @@ import { useMembro } from '@/components/AuthProvider'
 import { useRecados } from '@/components/recados/RecadosProvider'
 import BotaoTema from '@/components/BotaoTema'
 import { PERFIL_LABEL, podeAcessarRota } from '@/lib/permissoes'
+
+/** Tamanhos do texto da área de conteúdo (o menu lateral não muda). 1 = 100%. */
+export const NIVEIS_ZOOM = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5]
+
+type ZoomProps = { zoom: number; mudarZoom: (passo: -1 | 0 | 1) => void }
+
+/**
+ * A− 100% A+ : tamanho do texto da área de conteúdo. O menu lateral não muda.
+ * Clicar no percentual volta para 100%.
+ */
+function ControleTexto({ zoom, mudarZoom, className }: ZoomProps & { className?: string }) {
+  const pct = Math.round(zoom * 100)
+  const botao = 'h-11 w-11 shrink-0 rounded-lg flex items-center justify-center text-nice-200 hover:bg-nice-700 hover:text-white disabled:opacity-40 disabled:hover:bg-transparent transition-colors'
+  return (
+    <div role="group" aria-label="Tamanho do texto" className={clsx('flex items-center', className)}>
+      <button type="button" onClick={() => mudarZoom(-1)} disabled={zoom <= NIVEIS_ZOOM[0]}
+        aria-label="Diminuir o texto" title="Diminuir o texto" className={botao}>
+        <AArrowDown className="w-5 h-5" />
+      </button>
+      <button type="button" onClick={() => mudarZoom(0)}
+        aria-label={`Texto em ${pct}%. Voltar para 100%`} title="Voltar para 100%"
+        className="num h-11 min-w-12 rounded-lg px-1 text-sm font-semibold text-white hover:bg-nice-700 transition-colors">
+        {pct}%
+      </button>
+      <button type="button" onClick={() => mudarZoom(1)} disabled={zoom >= NIVEIS_ZOOM[NIVEIS_ZOOM.length - 1]}
+        aria-label="Aumentar o texto" title="Aumentar o texto" className={botao}>
+        <AArrowUp className="w-5 h-5" />
+      </button>
+    </div>
+  )
+}
 
 const NAV = [
   { href: '/dashboard',      label: 'Dashboard',        icon: LayoutDashboard },
@@ -36,7 +67,12 @@ const NAV = [
   { href: '/configuracoes',  label: 'Configurações',    icon: Settings },
 ]
 
-function SidebarContent({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+function SidebarContent({ pathname, onNavigate, onRecolher, zoom, mudarZoom }: Partial<ZoomProps> & {
+  pathname: string
+  onNavigate?: () => void
+  /** Só no desktop: esconde o menu. */
+  onRecolher?: () => void
+}) {
   const { membro, permissoes, sair } = useMembro()
   const { naoLidas, aberto, abrir } = useRecados()
 
@@ -54,11 +90,28 @@ function SidebarContent({ pathname, onNavigate }: { pathname: string; onNavigate
           <div className="w-9 h-9 rounded-xl bg-nice-400 flex items-center justify-center shadow-md">
             <LogoNiceN className="w-8 h-7 text-white" />
           </div>
-          <div>
+          <div className="flex-1">
             <div className="text-white font-bold text-base leading-tight">Nice</div>
             <div className="text-nice-300 text-xs font-medium">Confecções</div>
           </div>
+          {onRecolher && (
+            <button
+              type="button"
+              onClick={onRecolher}
+              aria-label="Esconder menu" aria-expanded={true}
+              title="Esconder menu"
+              className="btn-icone h-11 w-11 shrink-0 text-nice-200 hover:bg-nice-700 hover:text-white"
+            >
+              <PanelLeftClose className="w-5 h-5" />
+            </button>
+          )}
         </div>
+        {zoom !== undefined && mudarZoom && (
+          <div className="mt-3 flex items-center justify-between">
+            <span className="text-nice-300 text-xs font-medium">Texto</span>
+            <ControleTexto zoom={zoom} mudarZoom={mudarZoom} />
+          </div>
+        )}
       </div>
 
       {/* Nav */}
@@ -129,7 +182,7 @@ function SidebarContent({ pathname, onNavigate }: { pathname: string; onNavigate
   )
 }
 
-export default function Sidebar() {
+export default function Sidebar({ recolhido, alternar, zoom, mudarZoom }: ZoomProps & { recolhido: boolean; alternar: () => void }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const { permissoes } = useMembro()
@@ -167,10 +220,25 @@ export default function Sidebar() {
         </div>
       </header>
 
-      {/* Sidebar fixa no desktop */}
-      <aside className="hidden md:flex fixed left-0 top-0 h-screen w-60 bg-nice-800 flex-col z-40 shadow-xl print:hidden">
-        <SidebarContent pathname={pathname} />
-      </aside>
+      {/* Sidebar fixa no desktop — pode ser escondida (AppShell guarda a escolha) */}
+      {recolhido ? (
+        <div className="hidden md:flex fixed left-3 top-3 z-40 items-center gap-1 rounded-xl bg-nice-800 p-0.5 shadow-xl print:hidden">
+          <button
+            type="button"
+            onClick={alternar}
+            aria-label="Mostrar menu" aria-expanded={false}
+            title="Mostrar menu"
+            className="h-11 w-11 flex items-center justify-center rounded-lg text-white hover:bg-nice-700"
+          >
+            <PanelLeftOpen className="w-5 h-5" />
+          </button>
+          <ControleTexto zoom={zoom} mudarZoom={mudarZoom} className="border-l border-nice-700 pl-1" />
+        </div>
+      ) : (
+        <aside className="hidden md:flex fixed left-0 top-0 h-screen w-60 bg-nice-800 flex-col z-40 shadow-xl print:hidden">
+          <SidebarContent pathname={pathname} onRecolher={alternar} zoom={zoom} mudarZoom={mudarZoom} />
+        </aside>
+      )}
 
       {/* Drawer mobile */}
       {open && (
