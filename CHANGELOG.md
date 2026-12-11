@@ -8,6 +8,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Resumo da semana no /dashboard (11/12/2026)
+- /dashboard ganhou duas abas: **Resumo da semana** (abre primeiro, só gestor/recepcionista) e
+  **Indicadores** (o painel da Fase H, sem mudança, movido para `Indicadores.tsx`).
+- Resumo: a folha do Pedro digital — colunas por setor, cartão por cliente, vermelho = atraso da Nice,
+  amarelo = prioridade, o mais atrasado em cima. Regra em `src/lib/resumoSemana.ts`.
+- Pendente: confirmar o mapa etapa → setor (provisório); recado/prioridade por cartão (migration 021);
+  botão Imprimir (PDF).
+
 ### Valores do pedido (27/10/2026)
 - Novo pedido: o resumo mostra "Falta para acertar" (total − pago).
 - Pedido: total não vira mais a soma das parcelas (regra 4 revista; pedido antigo é corrigido na leitura pela soma das peças + vetorização); a edição mostra total, pago e falta.

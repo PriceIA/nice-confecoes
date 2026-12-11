@@ -130,7 +130,7 @@ Todas as páginas são `'use client'`, exceto onde indicado.
 | Rota | Arquivo | O que faz |
 |---|---|---|
 | `/` | `src/app/page.tsx` | Server component; redireciona para `/dashboard` |
-| `/dashboard` | `src/app/dashboard/page.tsx` | 4 cards de KPI (`pedidosStats`; "Em produção" é o cartão dominante, "Urgentes"/"Entrega em 7 dias" só coloridos quando `> 0`), tabela "Pedidos Ativos" com busca + chips de status (`FILTROS_DASHBOARD`) e colunas de progresso (`resumoProgresso`) e prazo em dias (`prazoTexto`), faixa de urgentes (1 linha, botão "Filtrar urgentes") e faixa de liberações de "pagar na retirada" esperando o gestor (1 linha). Sino com avisos (liberações, pedidos prontos e vencidos pra confirmar entrega, lembretes de aguardando o cliente, atrasos da produção) — "atrasados" é `atrasoDaNice`, nunca "prazo vencido" puro (Fase I) |
+| `/dashboard` | `src/app/dashboard/page.tsx` | Duas abas. **"Resumo da semana"** (padrão, abre primeiro; `ResumoSemana.tsx`): a folha de papel do Pedro digital — uma coluna por setor (Conferir, Arte, Corte, Estampar, Costura, Prensa, Embalagem + etapas `extra_*` com pedido), um cartão por cliente com prazo; vermelho = `atrasoDaNice`, amarelo = prioridade; ordem atrasado → prioridade → prazo. **"Indicadores"** (`Indicadores.tsx`): o painel da Fase H, descrito a seguir. 4 cards de KPI (`pedidosStats`; "Em produção" é o cartão dominante, "Urgentes"/"Entrega em 7 dias" só coloridos quando `> 0`), tabela "Pedidos Ativos" com busca + chips de status (`FILTROS_DASHBOARD`) e colunas de progresso (`resumoProgresso`) e prazo em dias (`prazoTexto`), faixa de urgentes (1 linha, botão "Filtrar urgentes") e faixa de liberações de "pagar na retirada" esperando o gestor (1 linha). Sino com avisos (liberações, pedidos prontos e vencidos pra confirmar entrega, lembretes de aguardando o cliente, atrasos da produção) — "atrasados" é `atrasoDaNice`, nunca "prazo vencido" puro (Fase I) |
 | `/pedidos` | `src/app/pedidos/page.tsx` | Lista, busca (cliente/empresa/número), filtro por status, excluir |
 | `/pedidos/[id]` | `src/app/pedidos/[id]/page.tsx` | Detalhe e edição ampla, progresso por setor, parcelas, layout de impressão A4 (bloco `print:block` em `:681`) |
 | `/novo-pedido` | `src/app/novo-pedido/page.tsx` | Cadastro: cliente com autocomplete, seletor da tabela de preço do pedido, peças (com "outra peça" digitável e cadastrável), tamanhos (com tamanho livre), personalizações, parcelas, arte em imagem/PDF, vetorização |
@@ -230,6 +230,11 @@ Código compartilhado:
   (`data_entrada desc`). Desde a Fase I: **`dataLocal`/`formatarData`** (toda coluna `date` do
   banco passa por elas — nunca `new Date('AAAA-MM-DD')`, que é UTC e volta um dia no Brasil) e
   **`moeda`** (R$ no formato brasileiro — nunca `toFixed(2)`)
+- `src/lib/resumoSemana.ts` — **ponto único** da regra do "Resumo da semana" (/dashboard): o pedido fica
+  no setor da PRIMEIRA etapa de `etapasDoPedido` que não está `concluido` nem `nao_se_aplica`; só status
+  aprovado/aguardando_pagamento/em_producao entram. O mapa etapa → setor da folha (`SETOR_DA_ETAPA`) vive
+  **só aqui** e é **PROVISÓRIO, ainda não confirmado pelo Pedro** (Atendimento/Compra→Conferir,
+  Silk→Estampar, DTF/Sublimação→Prensa, Acabamento→Embalagem; "Arte" sem etapa). Nenhuma tela refaz isso
 - `src/lib/etapas.ts` — o catálogo de etapas (`etapas_producao`) e, mais importante, a
   RESOLUÇÃO de nome e ordem: `rotuloEtapa` (catálogo → `SETOR_LABELS` → a própria chave) e
   `etapasDoPedido` (ordem do pedido → do catálogo → canônica). `ETAPAS_PADRAO` é **semente**,
