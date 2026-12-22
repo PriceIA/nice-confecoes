@@ -8,6 +8,19 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Site público de pedidos de uniformes (22/12/2026)
+- Nova rota aberta `/uniformes`, sem login: o cliente escolhe a escola (as 10 da tabela 2027), monta o pedido
+  com cor, tamanho e quantidade, preenche os dados e o WhatsApp abre com o pedido escrito no formato aprovado
+  pelo Pedro em 16/12. Nada é gravado no banco.
+- Preços 2027 em `src/lib/uniformes/catalogo.ts`; tabela especial de camisetas só para o Centro Educacional
+  Transformar. Itens com * (preço sem reajuste) marcados; balé e futebol escondidos até a Nice dizer as escolas.
+- Sinal de 50%: Pix direto na chave da Nice (sem taxa); débito, crédito à vista e crédito em até 6x com a taxa
+  do Asaas embutida no valor mostrado ao cliente (taxas passadas por voz, conferir no painel do Asaas).
+- Prazo: pedido até 03/01/2027 entrega antes das aulas; depois, 25 dias úteis.
+- `ROTAS_ABERTAS`/`ehRotaAberta` em `permissoes.ts`; o middleware libera essas rotas antes de consultar o Supabase.
+- Pendente: números dos dois WhatsApp e qual escola vai para cada um; tabela 2026 para quem pede antes de 04/01;
+  cores da Maria Aparecida Veríssimo; fotos das outras escolas; QR Code do Pix.
+
 ### Menu lateral escondível e tamanho do texto (11/12/2026)
 - Botão "Esconder menu" no topo da sidebar (desktop); com o menu escondido, um botão no canto traz ele de volta
   e o conteúdo usa a largura toda.

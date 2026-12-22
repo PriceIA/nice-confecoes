@@ -1,8 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { ehRotaPublica, podeAcessarRota, rotaInicialDe, type Perfil } from '@/lib/permissoes'
+import { ehRotaAberta, ehRotaPublica, podeAcessarRota, rotaInicialDe, type Perfil } from '@/lib/permissoes'
 
 export async function middleware(request: NextRequest) {
+  // Site público de uniformes: sem sessão, sem consulta ao banco.
+  if (ehRotaAberta(request.nextUrl.pathname)) return NextResponse.next({ request })
+
   let response = NextResponse.next({ request })
 
   const supabase = createServerClient(
