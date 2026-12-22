@@ -263,6 +263,18 @@ export function ehRotaPublica(pathname: string): boolean {
   return ROTAS_PUBLICAS.some(r => pathname === r || pathname.startsWith(r + '/'))
 }
 
+/**
+ * Rotas ABERTAS: qualquer um entra, com ou sem login, e quem está logado NÃO é
+ * mandado para a rota inicial (diferente de /login). Hoje só o site de pedidos de
+ * uniformes, que o cliente da escola abre pelo link do WhatsApp. Não leem nem
+ * gravam o banco.
+ */
+export const ROTAS_ABERTAS = ['/uniformes']
+
+export function ehRotaAberta(pathname: string): boolean {
+  return ROTAS_ABERTAS.some(r => pathname === r || pathname.startsWith(r + '/'))
+}
+
 export function permissoesDe(perfil: Perfil): Permissoes {
   // O fallback é o acesso mais restrito, nunca o mais amplo: perfil
   // desconhecido (linha nova em `equipe` sem código correspondente aqui) entra
