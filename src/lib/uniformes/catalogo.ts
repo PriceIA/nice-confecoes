@@ -1,6 +1,6 @@
 // Catálogo do site público de pedidos de uniformes escolares (/uniformes).
 //
-// Fonte: tabela 2027 enviada pelo Pedro em 21/12/2026 ("NICE CONFECÇÕES — Uniformes
+// Fonte: tabela enviada pelo Pedro em 21/12/2026 ("NICE CONFECÇÕES — Uniformes
 // escolares 2027"). É uma tabela SEPARADA da `tabela_precos` do sistema de propósito:
 // o site ainda não grava nada no banco — o pedido sai como mensagem de WhatsApp,
 // e o Pedro lança no sistema à mão. Quando o site passar a gravar pedido, este
@@ -12,8 +12,9 @@
 //   para todas as escolas.
 // - Itens com * na tabela (`semReajuste`) mantêm o preço anterior; a Nice ainda
 //   vai confirmar se continuam à venda.
-// - Preços de 2027 para todo pedido por enquanto. O Pedro vai mandar a tabela de 2026,
-//   que vale para quem pedir antes de 04/01/2027 (DATA_LIMITE).
+// - Os valores daqui valem como a tabela ATUAL (Pedro, 23/12/2026: "a de 27 é a de 26",
+//   ainda não reajustada) para pedidos até 03/01/2027 (DATA_LIMITE). A partir de 04/01 entra
+//   o reajuste de 2027, que a Nice ainda vai mandar e que substitui estes valores.
 // - Balé e futebol existem na tabela, mas a Nice não disse quais escolas usam:
 //   ficam fora do site até isso vir (`oculto`).
 
@@ -91,6 +92,10 @@ export type Escola = {
   camiseta: string[]
   /** Cor das calças, bermudas, shorts-saia e blusas. null = a Nice ainda não informou. */
   inferior: string | null
+  /** Como os pais chamam a escola, mostrado ao lado do nome. */
+  apelido?: string
+  /** Foto de capa da escola (ex.: criança com o uniforme), em /public/uniformes, sem extensão. Sem capa = desenho nas cores. */
+  capa?: string
   /** Usa a tabela especial de camisetas. */
   especial?: boolean
   /** Camiseta de algodão só existe nesta cor. */
@@ -127,8 +132,8 @@ export const ESCOLAS: Escola[] = [
   { id: 'cantinho', nome: 'Cantinho da Criança', camiseta: ['Branca'], inferior: 'Azul-royal com faixa branca' },
   { id: 'jardim', nome: 'Jardim Encantado / Nascimento & Goes', camiseta: ['Laranja'], inferior: 'Azul-marinho com friso laranja', whatsapp: 'confeccao' },
   // Não está no relatório de 2027: o Pedro mandou em 23/12/2026 como escola da confecção.
-  // "Vermelhinho" é a cor do uniforme; peças e cor das calças/bermudas ainda a confirmar.
-  { id: 'olga', nome: 'NEI Profa. Olga Franco Custódio (vermelhinho)', camiseta: ['Vermelha'], inferior: null, whatsapp: 'confeccao' },
+  // "Vermelhinho" por causa do short vermelho. Camiseta branca com o logo (fotos de 23/12). Tabela geral.
+  { id: 'olga', nome: 'NEI Profa. Olga Franco Custódio', apelido: 'vermelhinho', camiseta: ['Branca'], inferior: 'Vermelho com friso branco', whatsapp: 'confeccao' },
   {
     id: 'transformar', nome: 'Centro Educacional Transformar', camiseta: ['Amarela com friso azul'], inferior: 'Azul-royal com friso amarelo', especial: true,
     fotos: { mc: 'transf-camiseta', hcapuz: 'transf-capuz', tcapuz: 'transf-capuz', mcapuz: 'transf-capuz', vgode: 'transf-vgode' },
@@ -139,8 +144,16 @@ export const ESCOLAS: Escola[] = [
 /** Cor de amostra (bolinha) por nome de cor. É cor do TECIDO, não do tema: fica igual no claro e no escuro. */
 const AMOSTRA: Record<string, string> = {
   Branca: '#ffffff', Amarela: '#f5d00f', Laranja: '#f28a1a', Rosa: '#e84f9b', Verde: '#9ccc2b',
-  Azul: '#1f5fd1', Roxa: '#7b3fb0', Preta: '#1b1b1b', Vermelha: '#d32f2f', 'Azul-marinho': '#1c2752', 'Azul-royal': '#1f4fd8',
+  Azul: '#1f5fd1', Roxa: '#7b3fb0', Preta: '#1b1b1b', Vermelha: '#d32f2f', Vermelho: '#d32f2f', 'Azul-marinho': '#1c2752', 'Azul-royal': '#1f4fd8',
 }
+/** Cor do friso/faixa citada no nome da cor ("Azul-marinho com friso amarelo" → amarelo). */
+export function corDoFriso(cor: string | null): string | null {
+  const m = cor?.match(/(?:friso|faixa) ([a-zà-ú]+)/i)
+  if (!m) return null
+  const mapa: Record<string, string> = { amarelo: '#f5d00f', laranja: '#f28a1a', branco: '#ffffff', branca: '#ffffff', azul: '#1f5fd1' }
+  return mapa[m[1].toLowerCase()] ?? null
+}
+
 export function amostra(cor: string | null): string {
   if (!cor) return '#c8c8c8'
   return AMOSTRA[cor] ?? AMOSTRA[cor.split(' ')[0]] ?? '#c8c8c8'
@@ -262,6 +275,30 @@ export function dentroDoPrazoDasAulas(agora: Date): boolean {
   return agora <= new Date(a, m - 1, d, 23, 59, 59)
 }
 
+/** Dias que faltam até o fim da data limite (0 = hoje é o último dia). null = já passou. */
+export function diasAteLimite(agora: Date): number | null {
+  if (!dentroDoPrazoDasAulas(agora)) return null
+  const [a, m, d] = DATA_LIMITE.split('-').map(Number)
+  const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate())
+  return Math.round((new Date(a, m - 1, d).getTime() - hoje.getTime()) / 86400000)
+}
+
+export function dataLimiteTexto(): string {
+  const [a, m, d] = DATA_LIMITE.split('-').map(Number)
+  return new Date(a, m - 1, d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+}
+
+/**
+ * Regra de preço por data (Pedro, 23/12/2026): até a data limite vale a tabela ATUAL (a que
+ * está neste arquivo, que é a de 2026 na prática). A partir de 04/01 o valor é reajustado;
+ * quando a Nice mandar a tabela nova, ela substitui os valores daqui.
+ */
+export function textoValor(agora: Date): string {
+  return dentroDoPrazoDasAulas(agora)
+    ? `valor atual, garantido para pedidos até ${dataLimiteTexto()}`
+    : 'valor reajustado de 2027 (a Nice confirma o valor final)'
+}
+
 export function textoPrazo(agora: Date): string {
   if (dentroDoPrazoDasAulas(agora)) return 'antes do início das aulas'
   const previsao = somarDiasUteis(agora, DIAS_UTEIS_DEPOIS)
@@ -319,6 +356,7 @@ export function mensagemDoPedido(numero: string, escola: Escola, itens: ItemCarr
     ...linhas,
     '',
     `💰 *Total: ${moeda(total)}*`,
+    `🏷️ *Preço:* ${textoValor(agora)}`,
     '💵 *Pagamento:* sinal de 50% para confirmar o pedido',
     linhaSinal(sinal, cliente),
     `*Restante na entrega:* ${moeda(restante)}`,

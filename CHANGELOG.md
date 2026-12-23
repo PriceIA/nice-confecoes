@@ -20,8 +20,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - `ROTAS_ABERTAS`/`ehRotaAberta` em `permissoes.ts`; o middleware libera essas rotas antes de consultar o Supabase.
 - Divisão dos WhatsApp (23/12): Walter Fortunato, Waldemar Ramos, Jardim Encantado / Nascimento & Goes e a nova
   NEI Profa. Olga Franco Custódio (vermelhinho, peças a confirmar) vão para a confecção; as outras, para o da mãe.
-- Pendente: números dos dois WhatsApp; tabela 2026 para quem pede antes de 04/01;
-  cores da Maria Aparecida Veríssimo; fotos das outras escolas; QR Code do Pix.
+- Novo visual (23/12, pedido do Pedro: "mais visual e simples"): topo com a promessa e o quadro "Prazo e preço",
+  cards de escola com desenho do uniforme nas cores dela (`Desenho.tsx`, até chegarem as fotos com modelo),
+  busca de escola, catálogo em grade com atalho por tipo de peça, desenho da peça na cor escolhida,
+  carrinho com miniaturas. Campo `capa` em cada escola já pronto para a foto.
+- Regra de preço e prazo (23/12): a tabela do site vale como preço atual para pedidos até 03/01, com entrega
+  antes das aulas; a partir de 04/01, preço reajustado de 2027 (valores ainda virão) e entrega em 25 dias úteis.
+  A mensagem do WhatsApp ganhou a linha "Preço".
+- Olga Franco: camiseta branca, short vermelho com friso branco, tabela geral.
+- Pendente: números dos dois WhatsApp; tabela 2027 reajustada para quem pede a partir de 04/01;
+  cores da Maria Aparecida Veríssimo; fotos com modelo das escolas; QR Code do Pix.
 
 ### Menu lateral escondível e tamanho do texto (11/12/2026)
 - Botão "Esconder menu" no topo da sidebar (desktop); com o menu escondido, um botão no canto traz ele de volta
