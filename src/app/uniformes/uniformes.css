@@ -14,6 +14,12 @@
   --sol: #ffd60a;
   --sol-luz: #fff3a8;
   --sol-fundo: #fff8d6;
+  /* Verde Nice (nice-500 = #3a8c2f) na entrada do site, pedido do Pedro em 23/12/2026. Texto branco:
+     #2f7526 dá 5,7:1 e #173d14 dá 12:1; o #3a8c2f puro (4,2:1) só aparece como luz, nunca atrás de texto pequeno. */
+  --verde: #2f7526;
+  --verde-luz: #3a8c2f;
+  --verde-fundo: #2a6b22;
+  --verde-noite: #173d14;
   --tinta: #14203f;
   --tinta-forte: #0d162d;
   --suave: #475069;
@@ -64,40 +70,41 @@
 .uni .toque { transition: transform 120ms var(--ease), filter 120ms var(--ease); }
 .uni .toque:active { transform: scale(0.97); }
 
-/* ---- Topo amarelo ------------------------------------------------------------------ */
+/* ---- Topo verde Nice ------------------------------------------------------------------ */
 .uni .topo {
   position: relative; overflow: hidden; isolation: isolate;
+  color: var(--branco);
   background:
-    radial-gradient(120% 70% at 18% -10%, var(--sol-luz) 0%, transparent 60%),
-    linear-gradient(180deg, #ffe14d 0%, var(--sol) 55%, #f5c800 100%);
+    radial-gradient(120% 70% at 18% -10%, rgb(255 255 255 / 0.16) 0%, transparent 60%),
+    linear-gradient(180deg, var(--verde-luz) 0%, var(--verde) 45%, var(--verde-fundo) 100%);
   padding: 18px 0 30px;
 }
 .uni .topo::before, .uni .topo::after {
-  content: ''; position: absolute; z-index: -1; border-radius: 50%; background: rgb(255 255 255 / 0.22);
+  content: ''; position: absolute; z-index: -1; border-radius: 50%; background: rgb(255 255 255 / 0.08);
 }
 .uni .topo::before { width: 260px; height: 260px; right: -90px; top: -70px; }
-.uni .topo::after { width: 150px; height: 150px; right: 60px; bottom: -80px; background: rgb(255 255 255 / 0.16); }
+.uni .topo::after { width: 150px; height: 150px; right: 60px; bottom: -80px; background: rgb(255 255 255 / 0.06); }
 .uni .marca { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
 .uni .marca-selo {
   display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px;
-  background: var(--tinta); color: var(--sol); box-shadow: var(--sombra-2);
+  background: var(--branco); color: var(--verde); box-shadow: var(--sombra-2);
 }
 .uni .titulo { font-size: clamp(38px, 10.5vw, 60px); line-height: 1.02; font-weight: 800; letter-spacing: -0.025em; margin-top: 26px; max-width: 12ch; }
-.uni .apoio { font-size: 18px; margin-top: 12px; max-width: 34ch; color: var(--tinta); }
+.uni .apoio { font-size: 18px; margin-top: 12px; max-width: 34ch; color: var(--branco); }
 
 /* Vitrine de peças recortadas no topo: camadas com sombra, giradas de leve. */
 .uni .vitrine { position: relative; height: 210px; margin-top: 18px; }
 .uni .vitrine img {
   position: absolute; bottom: 0; height: 190px; width: auto; object-fit: contain;
-  filter: drop-shadow(0 18px 18px rgb(20 32 63 / 0.25)) drop-shadow(0 4px 4px rgb(20 32 63 / 0.12));
+  filter: drop-shadow(0 18px 18px rgb(0 0 0 / 0.32)) drop-shadow(0 4px 4px rgb(0 0 0 / 0.16));
   animation: entra 620ms var(--ease) both;
 }
 .uni .vitrine img:nth-child(1) { left: 0; transform: rotate(-7deg); animation-delay: 60ms; height: 175px; }
 .uni .vitrine img:nth-child(2) { left: 50%; translate: -50% 0; z-index: 2; height: 205px; animation-delay: 140ms; }
 .uni .vitrine img:nth-child(3) { right: 0; transform: rotate(6deg); animation-delay: 220ms; height: 170px; }
 
-/* Faixa do prazo: logo abaixo do topo, marinho. */
-.uni .prazo { background: var(--tinta); color: var(--branco); }
+/* Faixa do prazo: logo abaixo do topo, verde-noite. */
+.uni .prazo { background: var(--verde-noite); color: var(--branco); }
 .uni .prazo .miolo { display: grid; gap: 14px; padding-block: 20px; }
 @media (min-width: 640px) { .uni .prazo .miolo { grid-template-columns: 1fr 1fr; } }
 .uni .prazo-item { display: flex; gap: 12px; align-items: flex-start; }
@@ -154,7 +161,7 @@
 .uni .passos { display: grid; gap: 10px; margin-top: 18px; }
 @media (min-width: 720px) { .uni .passos { grid-template-columns: repeat(3, 1fr); } }
 .uni .passo { display: flex; gap: 14px; align-items: center; background: var(--sup); border-radius: 20px; padding: 14px 16px; box-shadow: var(--sombra-1); }
-.uni .passo-n { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--sol); font-weight: 800; font-size: 19px; }
+.uni .passo-n { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--verde); color: var(--branco); font-weight: 800; font-size: 19px; }
 .uni .passo b { display: block; }
 .uni .passo span { color: var(--suave); font-size: 15px; }
 

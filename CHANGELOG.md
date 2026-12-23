@@ -40,6 +40,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   recarrega) e o pedido fica salvo no aparelho (`nice-uniformes-v1`). Link `?escola=ciclo` abre direto na escola.
   Estilo próprio em `src/app/uniformes/uniformes.css` (tokens, tudo dentro de `.uni`), fonte Rubik e barra do
   navegador amarela em `src/app/uniformes/layout.tsx`, imagem do link no WhatsApp em `public/uniformes/og.jpg`.
+- Entrada no verde da Nice (23/12, pedido do Pedro ao aprovar o redesenho): o topo da página inicial, a faixa do
+  prazo, os números do "Como funciona", a cor da barra do navegador e a imagem de compartilhamento (`og.jpg`) saíram
+  do amarelo para o verde da marca (`--verde` #2f7526 com luz em #3a8c2f; texto branco 5,7:1). Ao tocar numa escola,
+  as telas continuam nas cores dela.
 - Pendente: números dos dois WhatsApp; tabela 2027 reajustada para quem pede a partir de 04/01;
   cores da Maria Aparecida Veríssimo; fotos com modelo das escolas; QR Code do Pix.
 
