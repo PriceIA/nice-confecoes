@@ -252,8 +252,11 @@ export const DATA_LIMITE = process.env.NEXT_PUBLIC_UNIFORMES_DATA_LIMITE || '202
 /** Prazo de quem pede depois da data limite — o mesmo padrão do sistema (regra 5 do CLAUDE.md). */
 export const DIAS_UTEIS_DEPOIS = 25
 
-/** Chave Pix para o sinal. O Pix vai direto para a conta da Nice, sem passar pelo Asaas (sem tarifa). */
-export const CHAVE_PIX = process.env.NEXT_PUBLIC_UNIFORMES_CHAVE_PIX || '12988275317'
+/** Chave Pix (e-mail) para o sinal, a única desde 23/12/2026 (a do celular saiu). O Pix vai direto para a conta da Nice, sem passar pelo Asaas (sem tarifa). */
+export const CHAVE_PIX = process.env.NEXT_PUBLIC_UNIFORMES_CHAVE_PIX || 'niceconfeccoess@gmail.com'
+
+/** Nome que aparece no banco ao pagar o Pix, para a cliente conferir (cobrança C6 enviada pelo Pedro em 23/12/2026). */
+export const TITULAR_PIX = 'Pedro Henrique Benedetti'
 
 export const FORMAS_SINAL = ['Pix', 'Cartão de débito', 'Cartão de crédito'] as const
 export type FormaSinal = (typeof FORMAS_SINAL)[number]

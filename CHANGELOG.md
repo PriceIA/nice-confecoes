@@ -44,6 +44,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   prazo, os números do "Como funciona", a cor da barra do navegador e a imagem de compartilhamento (`og.jpg`) saíram
   do amarelo para o verde da marca (`--verde` #2f7526 com luz em #3a8c2f; texto branco 5,7:1). Ao tocar numa escola,
   as telas continuam nas cores dela.
+- Pix (23/12, Pedro): chave única passa a ser o e-mail niceconfeccoess@gmail.com (a do celular saiu), com o
+  titular "Pedro Henrique Benedetti" na tela de pagamento para a cliente conferir no banco (`TITULAR_PIX`).
+  Publicação escolhida: Netlify, como site estático só da página de uniformes (pacote fora deste repositório).
 - Pendente: números dos dois WhatsApp; tabela 2027 reajustada para quem pede a partir de 04/01;
   cores da Maria Aparecida Veríssimo; fotos com modelo das escolas; QR Code do Pix.
 

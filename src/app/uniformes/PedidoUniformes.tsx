@@ -11,7 +11,7 @@ import {
   AlertCircle, ArrowLeft, CalendarClock, Check, ChevronRight, Copy, Minus, Plus, Search, Send, Shirt, ShoppingBag, X,
 } from 'lucide-react'
 import {
-  CHAVE_PIX, DIAS_UTEIS_DEPOIS, ESCOLAS, IDADE_DO_TAMANHO, MAX_PARCELAS, amostra, coresDe, corDaEscola, dataLimiteTexto,
+  CHAVE_PIX, TITULAR_PIX, DIAS_UTEIS_DEPOIS, ESCOLAS, IDADE_DO_TAMANHO, MAX_PARCELAS, amostra, coresDe, corDaEscola, dataLimiteTexto,
   dentroDoPrazoDasAulas, diasAteLimite, linkWhatsApp, menorPreco, mensagemDoPedido, numeroDoPedido, precoDoTamanho,
   produtosVisiveis, sinalDe, tamanhoPelaIdade, tamanhosDe, textoPrazo, totalDe, valorNaForma,
   type DadosCliente, type Escola, type FormaSinal, type ItemCarrinho, type Produto,
@@ -875,8 +875,9 @@ function ChavePix() {
   return (
     <div className="pix">
       <div>
-        <span className="dica" style={{ margin: 0, display: 'block' }}>Chave Pix da Nice (celular)</span>
-        <b className="num">{mascaraTelefone(CHAVE_PIX)}</b>
+        <span className="dica" style={{ margin: 0, display: 'block' }}>Chave Pix da Nice (e-mail)</span>
+        <b style={{ overflowWrap: 'anywhere' }}>{CHAVE_PIX}</b>
+        <span className="dica" style={{ margin: 0, display: 'block' }}>Em nome de {TITULAR_PIX}</span>
       </div>
       <button type="button" className="btn btn-claro" style={{ minHeight: 48 }} onClick={copiar}>
         {copiou ? <><Check size={18} aria-hidden /> Copiada</> : <><Copy size={18} aria-hidden /> Copiar chave</>}
