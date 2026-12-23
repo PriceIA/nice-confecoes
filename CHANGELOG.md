@@ -28,6 +28,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   antes das aulas; a partir de 04/01, preço reajustado de 2027 (valores ainda virão) e entrega em 25 dias úteis.
   A mensagem do WhatsApp ganhou a linha "Preço".
 - Olga Franco: camiseta branca, short vermelho com friso branco, tabela geral.
+- Redesenho completo (23/12, Pedro achou o anterior "feio, cara de IA"): direção "Cores da escola", escolhida
+  por ele entre 3 mockups, planejada com 10 especialistas (plano: https://claude.ai/artifact/HZqCsTPMzyLpa9YotzszgW).
+  Topo amarelo com luz e peças em camadas; cada escola num cartão da cor do uniforme (`COR_ESCOLA`, contraste AA
+  conferido); depois de escolher, o cabeçalho e os fundos ficam na cor dela. Fotos das peças recortadas
+  (`public/uniformes/recorte/*.webp`, fundo removido com rembg; a calça da Favo de Mel ficou de fora porque a foto é
+  só um detalhe do bolso). Peça abre uma folha de baixo: tamanho em botões, "Não sei o tamanho" pela idade, cor com
+  o nome escrito, quantidade. Sacola em folha. Telas: escola → peças → seus dados → pagamento → pronto ("Você apertou
+  a setinha verde?"). Sem jargão ("metade agora"); taxa do cartão em reais. Erros escritos no campo; máscara do
+  telefone. Botão voltar do celular volta uma tela (histórico herda o estado do roteador do Next, senão a página
+  recarrega) e o pedido fica salvo no aparelho (`nice-uniformes-v1`). Link `?escola=ciclo` abre direto na escola.
+  Estilo próprio em `src/app/uniformes/uniformes.css` (tokens, tudo dentro de `.uni`), fonte Rubik e barra do
+  navegador amarela em `src/app/uniformes/layout.tsx`, imagem do link no WhatsApp em `public/uniformes/og.jpg`.
 - Pendente: números dos dois WhatsApp; tabela 2027 reajustada para quem pede a partir de 04/01;
   cores da Maria Aparecida Veríssimo; fotos com modelo das escolas; QR Code do Pix.
 

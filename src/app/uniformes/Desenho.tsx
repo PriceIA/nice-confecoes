@@ -1,6 +1,7 @@
 // Desenho simples de cada peça, pintado nas cores da escola. Aparece onde ainda não
 // há foto, para a vitrine nunca ter um quadro vazio. As cores são do TECIDO, não do
 // tema: ficam iguais no claro e no escuro (por isso o `fill` literal).
+import { useId } from 'react'
 import { amostra, corDoFriso } from '@/lib/uniformes/catalogo'
 
 type Forma = 'camiseta' | 'regata' | 'longa' | 'amarrada' | 'vestido' | 'calca' | 'bermuda' | 'saia' | 'blusa' | 'capuz' | 'body' | 'collant'
@@ -35,10 +36,18 @@ export function Desenho({ chave, cor, className }: { chave: string; cor: string;
   const forma = FORMA_DO_PRODUTO[chave] ?? 'camiseta'
   const fundo = amostra(cor || null)
   const friso = corDoFriso(cor)
+  const luz = 'luz' + useId().replace(/:/g, '')
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden>
-      <ellipse cx="50" cy="95" rx="34" ry="3" fill="rgba(0,0,0,0.12)" />
+      <defs>
+        <linearGradient id={luz} x1="0.15" y1="0" x2="0.85" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.35" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.14" />
+        </linearGradient>
+      </defs>
       <path d={CAMINHO[forma]} fill={fundo} stroke={CONTORNO} strokeWidth="1.2" strokeLinejoin="round" />
+      <path d={CAMINHO[forma]} fill={`url(#${luz})`} />
       {friso && (forma === 'calca' || forma === 'bermuda') && (
         <>
           <path d={forma === 'calca' ? 'M25 12 L21 90' : 'M23 24 L18 70'} stroke={friso} strokeWidth="3" />

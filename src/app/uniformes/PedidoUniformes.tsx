@@ -1,28 +1,39 @@
 'use client'
-import { useEffect, useMemo, useState } from 'react'
-import Image from 'next/image'
-import clsx from 'clsx'
+// Site público de pedidos de uniformes (/uniformes). Visual "Cores da escola", planejado em
+// 23/12/2026 com um time de especialistas (ver CHANGELOG). Regras de desenho:
+// - uma decisão por vez: o cartão da peça só mostra foto e preço; tamanho, cor e quantidade
+//   ficam numa folha que sobe de baixo;
+// - o botão voltar do celular volta uma tela (history.pushState) e o pedido fica salvo no
+//   aparelho (localStorage), porque o Android costuma fechar a aba quando a pessoa vai ao WhatsApp;
+// - nenhum jargão: "metade agora" em vez de "sinal"; a taxa do cartão aparece em reais.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeft, CalendarClock, Check, Copy, CreditCard, MessageCircle, Minus, Plus, School, Send, ShieldCheck,
-  ShoppingBag, Shirt, Trash2,
+  AlertCircle, ArrowLeft, CalendarClock, Check, ChevronRight, Copy, Minus, Plus, Search, Send, Shirt, ShoppingBag, X,
 } from 'lucide-react'
 import {
-  CHAVE_PIX, ESCOLAS, FORMAS_SINAL, MAX_PARCELAS, amostra, coresDe, dataLimiteTexto, dentroDoPrazoDasAulas, diasAteLimite,
-  linkWhatsApp, menorPreco, mensagemDoPedido, numeroDoPedido, precoDoTamanho, produtosVisiveis, sinalDe, tamanhosDe,
-  textoPrazo, totalDe, valorNaForma, DIAS_UTEIS_DEPOIS,
+  CHAVE_PIX, DIAS_UTEIS_DEPOIS, ESCOLAS, IDADE_DO_TAMANHO, MAX_PARCELAS, amostra, coresDe, corDaEscola, dataLimiteTexto,
+  dentroDoPrazoDasAulas, diasAteLimite, linkWhatsApp, menorPreco, mensagemDoPedido, numeroDoPedido, precoDoTamanho,
+  produtosVisiveis, sinalDe, tamanhoPelaIdade, tamanhosDe, textoPrazo, totalDe, valorNaForma,
   type DadosCliente, type Escola, type FormaSinal, type ItemCarrinho, type Produto,
 } from '@/lib/uniformes/catalogo'
-import { Desenho, DesenhoUniforme } from './Desenho'
+import { Desenho } from './Desenho'
 
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const CHAVE_SALVO = 'nice-uniformes-v1'
 
-type Etapa = 'escola' | 'pecas' | 'dados' | 'enviar'
-const ETAPAS: { id: Etapa; rotulo: string }[] = [
-  { id: 'escola', rotulo: 'Escola' },
-  { id: 'pecas', rotulo: 'Peças' },
-  { id: 'dados', rotulo: 'Seus dados' },
-  { id: 'enviar', rotulo: 'Enviar' },
-]
+type Tela = 'inicio' | 'pecas' | 'dados' | 'pagamento' | 'pronto'
+type Folha = null | { tipo: 'peca'; chave: string } | { tipo: 'sacola' }
+type EstadoHistorico = { tela: Tela; folha: Folha }
+
+const PASSO: Partial<Record<Tela, number>> = { pecas: 1, dados: 2, pagamento: 3 }
+const TITULO_PASSO: Partial<Record<Tela, string>> = { pecas: 'Escolher as peças', dados: 'Seus dados', pagamento: 'Pagamento' }
+
+/** Explicação curta dos tecidos, para quem não conhece o nome. */
+const EXPLICA_GRUPO: Record<string, string> = {
+  Helanca: 'Malha mais grossinha, boa para o frio',
+  Tactel: 'Tecido leve, que seca rápido',
+  'Moletom e shorts-saia': 'Moletom quentinho e shorts-saia',
+}
 
 const CLIENTE_VAZIO: DadosCliente = { responsavel: '', telefone: '', aluno: '', turma: '', formaSinal: 'Pix', parcelas: 1, observacoes: '' }
 
@@ -33,31 +44,145 @@ function useAgora(): Date | null {
   return agora
 }
 
+function mascaraTelefone(v: string): string {
+  const d = v.replace(/\D/g, '').slice(0, 11)
+  if (d.length <= 2) return d.length ? `(${d}` : ''
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+}
+
+const fotoDe = (escola: Escola, chave: string) => escola.fotos?.[chave]
+const produtoPorChave = (chave: string) => produtosVisiveis().find(p => p.chave === chave)
+
+/** As variáveis de cor da escola, aplicadas no contêiner. */
+function estiloEscola(e: Escola | null): React.CSSProperties | undefined {
+  if (!e) return undefined
+  const c = corDaEscola(e)
+  return { '--e-fundo': c.fundo, '--e-texto': c.texto, '--e-friso': c.friso } as React.CSSProperties
+}
+
+function Peca({ escola, chave, cor }: { escola: Escola; chave: string; cor: string }) {
+  const foto = fotoDe(escola, chave)
+  // eslint-disable-next-line @next/next/no-img-element
+  if (foto) return <img src={`/uniformes/recorte/${foto}.webp`} alt="" loading="lazy" decoding="async" />
+  return <Desenho chave={chave} cor={cor} />
+}
+
 export default function PedidoUniformes() {
-  const [etapa, setEtapa] = useState<Etapa>('escola')
+  const [tela, setTela] = useState<Tela>('inicio')
+  const [folha, setFolha] = useState<Folha>(null)
   const [escola, setEscola] = useState<Escola | null>(null)
   const [itens, setItens] = useState<ItemCarrinho[]>([])
   const [cliente, setCliente] = useState<DadosCliente>(CLIENTE_VAZIO)
-  const [pedido, setPedido] = useState<{ numero: string; texto: string } | null>(null)
-  const [copiado, setCopiado] = useState(false)
+  const [numero, setNumero] = useState<string | null>(null)
+  const [enviado, setEnviado] = useState(false)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [anuncio, setAnuncio] = useState('')
+  const [pulo, setPulo] = useState(0)
+  const [digitando, setDigitando] = useState(false)
+  const [pronto, setPronto] = useState(false)
   const agora = useAgora()
+  const tituloRef = useRef<HTMLHeadingElement>(null)
 
   const total = totalDe(itens)
   const pecas = itens.reduce((s, i) => s + i.quantidade, 0)
 
-  function irPara(e: Etapa, alvo?: string) {
-    setEtapa(e)
-    requestAnimationFrame(() => {
-      const el = alvo ? document.getElementById(alvo) : null
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      else window.scrollTo({ top: 0, behavior: 'smooth' })
-    })
-  }
+  // ---- Navegação com o botão voltar do celular ---------------------------------------
+  const aplicar = useCallback((s: EstadoHistorico | null) => {
+    setTela(s?.tela ?? 'inicio')
+    setFolha(s?.folha ?? null)
+  }, [])
 
+  function ir(t: Tela, f: Folha = null) {
+    const s: EstadoHistorico = { tela: t, folha: f }
+    window.history.pushState(s, '')
+    const mudouTela = t !== tela
+    aplicar(s)
+    if (mudouTela) {
+      window.scrollTo({ top: 0 })
+      requestAnimationFrame(() => tituloRef.current?.focus({ preventScroll: true }))
+    }
+  }
+  const voltar = useCallback(() => window.history.back(), [])
+
+  useEffect(() => {
+    const aoVoltar = (e: PopStateEvent) => aplicar(e.state as EstadoHistorico | null)
+    window.addEventListener('popstate', aoVoltar)
+    return () => window.removeEventListener('popstate', aoVoltar)
+  }, [aplicar])
+
+  // ---- Restaura o pedido salvo no aparelho (e o link ?escola=ciclo) ---------------------
+  useEffect(() => {
+    let t: Tela = 'inicio'
+    let escolaSalva: Escola | null = null
+    try {
+      const salvo = JSON.parse(localStorage.getItem(CHAVE_SALVO) || 'null')
+      if (salvo) {
+        escolaSalva = ESCOLAS.find(x => x.id === salvo.escola) ?? null
+        if (escolaSalva) {
+          setEscola(escolaSalva)
+          setItens(Array.isArray(salvo.itens) ? salvo.itens : [])
+          if (['pecas', 'dados', 'pagamento'].includes(salvo.tela)) t = salvo.tela
+          if (salvo.numero) setNumero(salvo.numero)
+        }
+        if (salvo.cliente) setCliente({ ...CLIENTE_VAZIO, ...salvo.cliente })
+      }
+    } catch { /* sem storage: começa do zero */ }
+    const pedida = new URLSearchParams(window.location.search).get('escola')
+    const e = pedida ? ESCOLAS.find(x => x.id === pedida) : undefined
+    if (e) {
+      if (escolaSalva?.id !== e.id) { setItens([]); setNumero(null); t = 'pecas' }
+      setEscola(e)
+      if (t === 'inicio') t = 'pecas'
+    }
+    // Uma entrada "início" por baixo, para o voltar da primeira tela não sair do site.
+    // Depois de um tique: o roteador do Next grava o estado dele no histórico num efeito que roda
+    // DEPOIS deste, e as nossas entradas precisam herdar esse estado (sem ele, o voltar recarrega a página).
+    const tela0 = t
+    window.setTimeout(() => {
+      window.history.replaceState({ tela: 'inicio', folha: null }, '')
+      if (tela0 !== 'inicio') window.history.pushState({ tela: tela0, folha: null }, '')
+    }, 0)
+    setTela(t)
+    setPronto(true)
+  }, [])
+
+  useEffect(() => {
+    if (!pronto) return
+    try {
+      localStorage.setItem(CHAVE_SALVO, JSON.stringify({ escola: escola?.id, itens, cliente, tela, numero }))
+    } catch { /* sem storage */ }
+  }, [pronto, escola, itens, cliente, tela, numero])
+
+  // Esconde a barra fixa enquanto o teclado está aberto (no Android ela subiria junto).
+  useEffect(() => {
+    const entrou = (e: FocusEvent) => setDigitando(
+      (e.target instanceof HTMLInputElement && e.target.type !== 'radio') || e.target instanceof HTMLTextAreaElement,
+    )
+    const saiu = () => setDigitando(false)
+    document.addEventListener('focusin', entrou)
+    document.addEventListener('focusout', saiu)
+    return () => { document.removeEventListener('focusin', entrou); document.removeEventListener('focusout', saiu) }
+  }, [])
+
+  // Folha aberta: a página de trás não rola.
+  useEffect(() => {
+    document.body.style.overflow = folha ? 'hidden' : ''
+    return () => { document.body.style.overflow = '' }
+  }, [folha])
+
+  useEffect(() => {
+    if (!aviso) return
+    const t = window.setTimeout(() => setAviso(null), 3200)
+    return () => window.clearTimeout(t)
+  }, [aviso])
+
+  // ---- Ações ---------------------------------------------------------------------------
   function escolher(e: Escola) {
-    if (escola?.id !== e.id) setItens([])
+    if (escola?.id !== e.id) { setItens([]); setNumero(null); setEnviado(false) }
     setEscola(e)
-    irPara('pecas', 'conteudo')
+    ir('pecas')
   }
 
   function adicionar(item: ItemCarrinho) {
@@ -66,6 +191,14 @@ export default function PedidoUniformes() {
       if (i < 0) return [...atual, item]
       return atual.map((x, j) => (j === i ? { ...x, quantidade: x.quantidade + item.quantidade } : x))
     })
+    const novoTotal = pecas + item.quantidade
+    const nome = `${item.nome}${item.cor ? ` ${item.cor.toLowerCase()}` : ''}, tamanho ${item.tamanho}`
+    setAviso(`${item.quantidade > 1 ? `${item.quantidade} × ` : ''}${item.nome} tam. ${item.tamanho} foi para a sacola`)
+    setAnuncio(`${nome} adicionada. ${novoTotal} ${novoTotal === 1 ? 'peça' : 'peças'} no pedido.`)
+    setPulo(p => p + 1)
+    setNumero(null); setEnviado(false)
+    try { navigator.vibrate?.(20) } catch { /* sem vibração */ }
+    voltar()
   }
 
   function mudarQuantidade(i: number, delta: number) {
@@ -74,514 +207,735 @@ export default function PedidoUniformes() {
       const q = x.quantidade + delta
       return q <= 0 ? [] : [{ ...x, quantidade: q }]
     }))
+    setNumero(null); setEnviado(false)
   }
 
-  function finalizar(e: React.FormEvent) {
-    e.preventDefault()
-    if (!escola || !itens.length) return
-    const quando = new Date()
-    const numero = numeroDoPedido(quando)
-    setPedido({ numero, texto: mensagemDoPedido(numero, escola, itens, cliente, quando) })
-    setCopiado(false)
-    irPara('enviar', 'conteudo')
+  function continuarDaSacola() {
+    // A folha some do histórico: o voltar da tela de dados cai nas peças, não na sacola.
+    window.history.replaceState({ tela: 'pecas', folha: null }, '')
+    setFolha(null)
+    ir('dados')
   }
 
-  async function copiar() {
-    if (!pedido) return
-    try {
-      await navigator.clipboard.writeText(pedido.texto)
-      setCopiado(true)
-    } catch { /* sem permissão de área de transferência: o botão do WhatsApp continua valendo */ }
+  function irParaPagamento() {
+    if (!numero) setNumero(numeroDoPedido(new Date()))
+    ir('pagamento')
   }
 
-  function recomecar() {
-    setEscola(null); setItens([]); setCliente(CLIENTE_VAZIO); setPedido(null)
-    irPara('escola')
+  function outroPedido() {
+    setItens([]); setNumero(null); setEnviado(false)
+    setCliente(c => ({ ...CLIENTE_VAZIO, responsavel: c.responsavel, telefone: c.telefone }))
+    setEscola(null)
+    ir('inicio')
   }
 
-  const indiceEtapa = ETAPAS.findIndex(x => x.id === etapa)
+  const mensagem = useMemo(() => {
+    if (!escola || !numero || !itens.length) return ''
+    return mensagemDoPedido(numero, escola, itens, cliente, agora ?? new Date())
+  }, [escola, numero, itens, cliente, agora])
+
+  const produtoAberto = folha?.tipo === 'peca' ? produtoPorChave(folha.chave) : undefined
 
   return (
-    <div className="min-h-screen bg-fundo pb-28 text-conteudo">
-      {/* Topo: marca + promessa + a regra do prazo, que é o que o pai mais precisa saber. */}
-      <header className="relative overflow-hidden bg-nice-800 text-white">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-nice-700" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-32 right-24 h-64 w-64 rounded-full bg-nice-600 opacity-40" aria-hidden />
-        <div className="relative mx-auto grid max-w-6xl gap-6 px-4 pb-8 pt-6 sm:pt-10 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:items-center">
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-full bg-nice-700 px-3 py-1 text-sm font-semibold text-nice-100">
-              <Shirt className="h-4 w-4" aria-hidden /> Nice Confecções · Uniformes escolares
-            </p>
-            <h1 className="mt-4 text-[2rem] font-bold leading-[1.08] tracking-tight sm:text-5xl">
-              O uniforme da escola, pedido pelo celular
-            </h1>
-            <p className="mt-3 max-w-lg text-base text-nice-100 sm:text-lg">
-              Escolha a escola, veja as peças com o preço de cada tamanho e mande o pedido pronto pelo WhatsApp. Sem fila e sem esperar resposta.
-            </p>
-            {etapa === 'escola' && (
-              <button type="button" onClick={() => irPara('escola', 'conteudo')}
-                className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-xl bg-white px-6 text-base font-semibold text-nice-800 transition-colors hover:bg-nice-50">
-                <School className="h-5 w-5" aria-hidden /> Escolher a escola
+    <div className={`uni${digitando ? ' digitando' : ''}`} style={estiloEscola(escola)}>
+      <div className="sr" role="status" aria-live="polite">{anuncio}</div>
+
+      {tela === 'inicio' && <Inicio agora={agora} escolher={escolher} tituloRef={tituloRef} />}
+
+      {tela !== 'inicio' && escola && (
+        <>
+          <header className="cab">
+            <div className="miolo">
+              <button type="button" className="voltar toque" onClick={voltar}>
+                <ArrowLeft size={22} aria-hidden /> Voltar
               </button>
+              <div className="cab-texto">
+                <b>{escola.nome}</b>
+                {PASSO[tela] && <span>Passo {PASSO[tela]} de 3 · {TITULO_PASSO[tela]}</span>}
+                {tela === 'pronto' && <span>Pedido pronto</span>}
+              </div>
+            </div>
+            <div className="cab-barra" style={{ transform: `scaleX(${tela === 'pronto' ? 1 : (PASSO[tela] ?? 0) / 3})` }} aria-hidden />
+          </header>
+
+          <main key={tela} className="tela miolo" style={{ paddingBottom: tela === 'pecas' ? 120 : 40 }}>
+            {tela === 'pecas' && (
+              <Catalogo escola={escola} itens={itens} agora={agora} tituloRef={tituloRef}
+                abrir={chave => ir('pecas', { tipo: 'peca', chave })} />
             )}
-          </div>
-          <AvisoPrazo agora={agora} />
-        </div>
-        {etapa !== 'escola' && (
-          <nav className="relative border-t border-nice-700 bg-nice-900/40" aria-label="Etapas do pedido">
-            <ol className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-3 text-sm">
-              {ETAPAS.map((x, i) => (
-                <li key={x.id} aria-current={x.id === etapa ? 'step' : undefined}
-                  className={clsx('flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 font-semibold',
-                    x.id === etapa ? 'bg-white text-nice-800' : i < indiceEtapa ? 'text-white' : 'text-nice-200')}>
-                  <span className={clsx('flex h-5 w-5 items-center justify-center rounded-full text-xs',
-                    x.id === etapa ? 'bg-nice-800 text-white' : i < indiceEtapa ? 'bg-nice-500 text-white' : 'bg-nice-700 text-nice-100')}>
-                    {i < indiceEtapa ? <Check className="h-3 w-3" aria-hidden /> : i + 1}
-                  </span>
-                  {x.rotulo}
-                </li>
-              ))}
-            </ol>
-          </nav>
-        )}
-      </header>
+            {tela === 'dados' && (
+              <Dados cliente={cliente} setCliente={setCliente} vazio={!itens.length} tituloRef={tituloRef}
+                continuar={irParaPagamento} voltarPecas={voltar} />
+            )}
+            {tela === 'pagamento' && (
+              <Pagamento escola={escola} itens={itens} cliente={cliente} setCliente={setCliente} agora={agora}
+                mensagem={mensagem} tituloRef={tituloRef}
+                enviar={() => { setEnviado(true); window.setTimeout(() => ir('pronto'), 400) }} />
+            )}
+            {tela === 'pronto' && (
+              <Pronto numero={numero} total={total} cliente={cliente} agora={agora} mensagem={mensagem} escola={escola}
+                enviado={enviado} tituloRef={tituloRef} outroPedido={outroPedido} />
+            )}
+          </main>
+        </>
+      )}
 
-      <main id="conteudo" className="mx-auto max-w-6xl scroll-mt-4 px-4 py-8">
-        {etapa === 'escola' && (
-          <>
-            <ComoFunciona />
-            <EscolherEscola atual={escola} escolher={escolher} />
-          </>
-        )}
-
-        {etapa === 'pecas' && escola && (
-          <Catalogo escola={escola} adicionar={adicionar} trocarEscola={() => irPara('escola', 'conteudo')} />
-        )}
-
-        {etapa === 'dados' && escola && (
-          <form onSubmit={finalizar} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="space-y-6">
-              <section className="card">
-                <h2 className="text-xl font-bold text-titulo">Para quem é o pedido?</h2>
-                <p className="mt-1 text-sm text-suave">Usamos só para avisar quando o uniforme ficar pronto.</p>
-                <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                  <Campo id="responsavel" rotulo="Nome do responsável" valor={cliente.responsavel} autoComplete="name"
-                    mudar={v => setCliente(c => ({ ...c, responsavel: v }))} obrigatorio />
-                  <Campo id="telefone" rotulo="WhatsApp" valor={cliente.telefone} autoComplete="tel" tipo="tel" placeholder="(12) 99999-9999"
-                    mudar={v => setCliente(c => ({ ...c, telefone: v }))} obrigatorio />
-                  <Campo id="aluno" rotulo="Nome do aluno" valor={cliente.aluno}
-                    mudar={v => setCliente(c => ({ ...c, aluno: v }))} obrigatorio />
-                  <Campo id="turma" rotulo="Turma ou série" valor={cliente.turma} placeholder="Ex.: 3º ano B"
-                    mudar={v => setCliente(c => ({ ...c, turma: v }))} />
-                  <div className="sm:col-span-2">
-                    <label htmlFor="observacoes" className="label">Observações (opcional)</label>
-                    <textarea id="observacoes" rows={2} className="input text-base" placeholder="Ex.: separar em sacolas com o nome de cada filho"
-                      value={cliente.observacoes} onChange={e => setCliente(c => ({ ...c, observacoes: e.target.value }))} />
-                  </div>
-                </div>
-              </section>
-
-              <section className="card">
-                <h2 className="text-xl font-bold text-titulo">Sinal de 50% para confirmar</h2>
-                <p className="mt-1 text-sm text-suave">
-                  Você paga metade agora e o restante, <strong className="num text-conteudo">{moeda(total - sinalDe(total))}</strong>, na entrega.
-                </p>
-                <div className="mt-4 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Como vai pagar o sinal">
-                  {FORMAS_SINAL.map(f => {
-                    const ativo = cliente.formaSinal === f
-                    return (
-                      <button key={f} type="button" role="radio" aria-checked={ativo}
-                        onClick={() => setCliente(c => ({ ...c, formaSinal: f as FormaSinal, parcelas: 1 }))}
-                        className={clsx('relative min-h-16 rounded-2xl border-2 px-4 py-3 text-left transition-colors',
-                          ativo ? 'border-marca bg-marca-suave' : 'border-borda bg-superficie hover:border-borda-forte')}>
-                        {ativo && <Check className="absolute right-3 top-3 h-4 w-4 text-marca-texto" aria-hidden />}
-                        <span className="block text-sm font-semibold text-conteudo">{f}</span>
-                        <span className="num block text-lg font-bold text-titulo">{moeda(valorNaForma(sinalDe(total), f as FormaSinal, 1))}</span>
-                        {f === 'Pix' && <span className="block text-xs font-semibold text-marca-texto">Menor valor</span>}
-                      </button>
-                    )
-                  })}
-                </div>
-                {cliente.formaSinal === 'Cartão de crédito' && (
-                  <div className="mt-4">
-                    <label htmlFor="parcelas" className="label">Parcelas</label>
-                    <select id="parcelas" className="input min-h-12 text-base sm:w-80" value={cliente.parcelas}
-                      onChange={e => setCliente(c => ({ ...c, parcelas: Number(e.target.value) }))}>
-                      {Array.from({ length: MAX_PARCELAS }, (_, i) => i + 1).map(n => {
-                        const v = valorNaForma(sinalDe(total), 'Cartão de crédito', n)
-                        return <option key={n} value={n}>{n === 1 ? `À vista · ${moeda(v)}` : `${n}x de ${moeda(Math.ceil((v / n) * 100) / 100)} · total ${moeda(v)}`}</option>
-                      })}
-                    </select>
-                  </div>
-                )}
-                <p className="mt-4 flex gap-2 rounded-xl bg-superficie-2 p-3 text-sm text-suave">
-                  {cliente.formaSinal === 'Pix'
-                    ? <><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-marca-texto" aria-hidden /><span>Chave Pix da Nice: <strong className="num text-conteudo">{CHAVE_PIX}</strong>. Depois de enviar o pedido, mande o comprovante na mesma conversa.</span></>
-                    : <><CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-marca-texto" aria-hidden /><span>A Nice responde no WhatsApp com o link seguro para pagar no cartão.</span></>}
-                </p>
-              </section>
-
-              <div className="flex flex-wrap justify-between gap-3">
-                <button type="button" className="btn-secondary min-h-12" onClick={() => irPara('pecas', 'conteudo')}>
-                  <ArrowLeft className="h-4 w-4" aria-hidden /> Voltar às peças
-                </button>
-                <button type="submit" className="btn-primary min-h-12 px-6 text-base">Revisar e enviar</button>
-              </div>
-            </div>
-            <Carrinho escola={escola} itens={itens} mudarQuantidade={mudarQuantidade} agora={agora} />
-          </form>
-        )}
-
-        {etapa === 'enviar' && escola && pedido && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <section className="card">
-              <div className="flex items-start gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-marca-suave text-marca-texto">
-                  <MessageCircle className="h-6 w-6" aria-hidden />
-                </span>
-                <div>
-                  <h2 className="text-xl font-bold text-titulo">Falta só um toque</h2>
-                  <p className="mt-1 text-sm text-suave">
-                    O pedido <span className="num font-semibold text-conteudo">{pedido.numero}</span> está pronto. O WhatsApp abre com tudo escrito: é só apertar enviar.
-                  </p>
-                </div>
-              </div>
-              <a href={linkWhatsApp(pedido.texto, escola)} target="_blank" rel="noopener noreferrer"
-                className="btn-primary mt-6 min-h-14 w-full justify-center text-lg">
-                <Send className="h-5 w-5" aria-hidden /> Enviar pedido pelo WhatsApp
-              </a>
-              <details className="mt-5 rounded-2xl border border-borda bg-superficie-2">
-                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-conteudo">Ver a mensagem que vai ser enviada</summary>
-                <pre className="whitespace-pre-wrap break-words px-4 pb-4 font-sans text-sm text-conteudo">{pedido.texto}</pre>
-              </details>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" className="btn-secondary min-h-11" onClick={copiar}>
-                  {copiado ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
-                  {copiado ? 'Copiado' : 'Copiar mensagem'}
-                </button>
-                <button type="button" className="btn-ghost min-h-11" onClick={() => irPara('dados', 'conteudo')}>Corrigir dados</button>
-                <button type="button" className="btn-ghost min-h-11" onClick={recomecar}>Fazer outro pedido</button>
-              </div>
-            </section>
-            <Carrinho escola={escola} itens={itens} agora={agora} />
-          </div>
-        )}
-      </main>
-
-      <footer className="border-t border-borda bg-superficie">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-suave">
-          <p><strong className="text-titulo">Nice Confecções</strong> · uniformes feitos na nossa confecção</p>
-          <p>Retirada na Nice · Pix sem taxa · Sinal de 50%</p>
-        </div>
-      </footer>
-
-      {etapa === 'pecas' && escola && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-borda bg-superficie shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.25)]">
-          <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-            <span className="relative">
-              <ShoppingBag className="h-7 w-7 text-marca-texto" aria-hidden />
-              {pecas > 0 && <span className="num absolute -right-2 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-marca px-1 text-xs font-bold text-white">{pecas}</span>}
+      {tela === 'pecas' && escola && pecas > 0 && (
+        <div className="barra">
+          <div className="miolo">
+            <span key={pulo} className={`barra-sacola${pulo ? ' pulou' : ''}`} aria-hidden>
+              <ShoppingBag size={24} />
+              <span className="barra-cont num">{pecas}</span>
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm text-suave">{pecas ? `${pecas} ${pecas === 1 ? 'peça' : 'peças'} no pedido` : 'Adicione as peças'}</p>
-              <p className="num text-xl font-bold text-titulo">{moeda(total)}</p>
+            <div className="barra-texto">
+              <span>{pecas} {pecas === 1 ? 'peça' : 'peças'} na sacola</span>
+              <b className="num">{moeda(total)}</b>
             </div>
-            <button type="button" className="btn-primary min-h-12 px-6 text-base" disabled={!itens.length} onClick={() => irPara('dados', 'conteudo')}>
-              Continuar
-            </button>
+            <button type="button" className="btn btn-sol" onClick={() => ir('pecas', { tipo: 'sacola' })}>Ver sacola</button>
           </div>
+        </div>
+      )}
+
+      {folha && escola && (
+        <>
+          <div className="veu" onClick={voltar} aria-hidden />
+          {folha.tipo === 'peca' && produtoAberto && (
+            <FolhaPeca key={produtoAberto.chave} escola={escola} produto={produtoAberto} fechar={voltar} adicionar={adicionar} />
+          )}
+          {folha.tipo === 'sacola' && (
+            <FolhaSacola escola={escola} itens={itens} agora={agora} fechar={voltar} mudarQuantidade={mudarQuantidade}
+              continuar={continuarDaSacola} />
+          )}
+        </>
+      )}
+
+      {aviso && (
+        <div className="toast" aria-hidden>
+          <Check size={20} aria-hidden /> {aviso}
         </div>
       )}
     </div>
   )
 }
 
-/** A regra que mais importa para o pai: até quando vale o preço atual e chega antes das aulas. */
-function AvisoPrazo({ agora }: { agora: Date | null }) {
-  const dias = agora ? diasAteLimite(agora) : null
-  const dentro = agora ? dentroDoPrazoDasAulas(agora) : true
-  const limite = dataLimiteTexto()
+// ---- Início ------------------------------------------------------------------------------
+
+const semAcento = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+function Inicio({ agora, escolher, tituloRef }: { agora: Date | null; escolher: (e: Escola) => void; tituloRef: React.RefObject<HTMLHeadingElement> }) {
+  const [busca, setBusca] = useState('')
+  const termo = semAcento(busca.trim())
+  const lista = ESCOLAS.filter(e => semAcento(`${e.nome} ${e.apelido ?? ''}`).includes(termo))
   return (
-    <div className="rounded-3xl bg-white p-5 text-nice-900 shadow-xl sm:p-6">
-      <div className="flex items-center gap-2 text-sm font-semibold text-nice-600">
-        <CalendarClock className="h-5 w-5" aria-hidden /> Prazo e preço
-      </div>
-      <div className={clsx('mt-3 rounded-2xl p-4', dentro ? 'bg-nice-50 ring-2 ring-nice-400' : 'bg-nice-50')}>
-        <p className="text-xs font-semibold text-nice-600">Pedidos até {limite}</p>
-        <p className="mt-1 text-lg font-bold leading-snug">Preço atual e entrega antes da volta às aulas</p>
-        {dentro && dias != null && (
-          <p className="mt-2 inline-block rounded-full bg-nice-500 px-3 py-1 text-sm font-semibold text-white">
-            {dias === 0 ? 'Último dia!' : `Faltam ${dias} ${dias === 1 ? 'dia' : 'dias'}`}
-          </p>
-        )}
-      </div>
-      <div className={clsx('mt-3 rounded-2xl p-4', !dentro ? 'bg-nice-50 ring-2 ring-nice-400' : 'border border-nice-100')}>
-        <p className="text-xs font-semibold text-nice-600">A partir de 04/01</p>
-        <p className="mt-1 font-semibold leading-snug">Preço reajustado de 2027 e entrega depois da volta às aulas, em até {DIAS_UTEIS_DEPOIS} dias úteis</p>
-      </div>
+    <div className="tela">
+      <header className="topo">
+        <div className="miolo">
+          <div className="marca">
+            <span className="marca-selo" aria-hidden><Shirt size={18} /></span>
+            Nice Confecções
+          </div>
+          <h1 className="titulo">Uniforme da escola sem sair de casa</h1>
+          <p className="apoio">Escolha a escola, as peças e o tamanho. O pedido vai pronto para o WhatsApp da Nice.</p>
+          <div className="vitrine" aria-hidden>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/uniformes/recorte/ciclo-vgode.webp" alt="" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/uniformes/recorte/favo-camiseta.webp" alt="" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/uniformes/recorte/transf-capuz.webp" alt="" />
+          </div>
+        </div>
+      </header>
+
+      <AvisoPrazo agora={agora} />
+
+      <main className="miolo">
+        <section className="secao" aria-labelledby="t-escola">
+          <h2 id="t-escola" ref={tituloRef} tabIndex={-1} className="h2">De qual escola é o uniforme?</h2>
+          <p className="h2-apoio">Toque no nome da escola.</p>
+          <div className="busca-caixa">
+            <label htmlFor="busca-escola" className="sr">Buscar escola</label>
+            <Search size={20} aria-hidden />
+            <input id="busca-escola" type="search" className="busca" placeholder="Digite o nome da escola" value={busca}
+              onChange={e => setBusca(e.target.value)} enterKeyHint="search" />
+          </div>
+          <div className="escolas">
+            {lista.map((e, i) => {
+              const c = corDaEscola(e)
+              const foto = e.fotos?.mc
+              return (
+                <button key={e.id} type="button" className="esc toque" onClick={() => escolher(e)}
+                  style={{ '--e-fundo': c.fundo, '--e-texto': c.texto, '--e-friso': c.friso, '--i': i } as React.CSSProperties}>
+                  <span className="esc-foto" aria-hidden>
+                    {foto
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={`/uniformes/recorte/${foto}.webp`} alt="" loading="lazy" />
+                      : <Desenho chave="mc" cor={e.camiseta[0]} />}
+                  </span>
+                  <span>
+                    <span className="esc-nome">{e.nome}{e.apelido ? ` (“${e.apelido}”)` : ''}</span>
+                    <span className="esc-cores">{e.camiseta.length > 2 ? `Camiseta em ${e.camiseta.length} cores` : `Camiseta ${e.camiseta.join(' ou ').toLowerCase()}`}</span>
+                  </span>
+                  <span className="esc-seta" aria-hidden><ChevronRight size={22} /></span>
+                </button>
+              )
+            })}
+          </div>
+          {!lista.length && <p className="aviso" style={{ marginTop: 16 }}>Não achamos essa escola. Chame a Nice no WhatsApp que a gente ajuda.</p>}
+        </section>
+
+        <section className="secao" aria-labelledby="t-como">
+          <h2 id="t-como" className="h2">Como funciona</h2>
+          <div className="passos">
+            {[
+              ['Escolha a escola', 'As peças e as cores já aparecem certinhas.'],
+              ['Escolha as peças', 'Veja o preço de cada tamanho.'],
+              ['Mande no WhatsApp', 'Você paga só metade agora.'],
+            ].map(([t, d], i) => (
+              <div key={t} className="passo">
+                <span className="passo-n" aria-hidden>{i + 1}</span>
+                <div><b>{t}</b><span>{d}</span></div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </main>
+      <footer className="rodape miolo">Nice Confecções · Retirada na Nice · Pix sem taxa · Metade agora, metade na retirada</footer>
     </div>
   )
 }
 
-function ComoFunciona() {
-  const passos = [
-    { icone: School, titulo: 'Escolha a escola', texto: 'As cores e as peças já aparecem certinhas.' },
-    { icone: Shirt, titulo: 'Monte o pedido', texto: 'Tamanho, quantidade e o preço na hora.' },
-    { icone: Send, titulo: 'Envie no WhatsApp', texto: 'O pedido vai escrito. Você paga só 50% agora.' },
-  ]
+function AvisoPrazo({ agora }: { agora: Date | null }) {
+  const dentro = agora ? dentroDoPrazoDasAulas(agora) : true
+  const dias = agora ? diasAteLimite(agora) : null
   return (
-    <section aria-label="Como funciona" className="grid gap-3 sm:grid-cols-3">
-      {passos.map(({ icone: Icone, titulo, texto }, i) => (
-        <div key={titulo} className="flex items-start gap-3 rounded-2xl border border-borda bg-superficie p-4">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-marca-suave text-marca-texto">
-            <Icone className="h-5 w-5" aria-hidden />
-          </span>
+    <section className="prazo" aria-label="Quando chega e quanto custa">
+      <div className="miolo">
+        <div className="prazo-item">
+          <CalendarClock size={26} aria-hidden />
           <div>
-            <p className="font-semibold text-titulo"><span className="text-marca-texto">{i + 1}.</span> {titulo}</p>
-            <p className="text-sm text-suave">{texto}</p>
+            <span className={`selo ${dentro ? 'selo-sol' : 'selo-branco'}`}>Pedindo até {dataLimiteTexto()}</span>
+            <b style={{ marginTop: 6 }}>Preço de hoje e entrega antes da volta às aulas</b>
+            {dentro && dias != null && <span className="num">{dias === 0 ? 'Hoje é o último dia!' : dias === 1 ? 'Falta 1 dia' : `Faltam ${dias} dias`}</span>}
           </div>
         </div>
-      ))}
-    </section>
-  )
-}
-
-function EscolherEscola({ atual, escolher }: { atual: Escola | null; escolher: (e: Escola) => void }) {
-  const [busca, setBusca] = useState('')
-  const lista = ESCOLAS.filter(e => `${e.nome} ${e.apelido ?? ''}`.toLowerCase().includes(busca.trim().toLowerCase()))
-  return (
-    <section className="mt-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-titulo">De qual escola é o uniforme?</h2>
-          <p className="mt-1 text-suave">Toque na escola para ver as peças e os preços.</p>
+        <div className="prazo-item">
+          <CalendarClock size={26} aria-hidden style={{ opacity: 0 }} />
+          <div>
+            <span className={`selo ${dentro ? 'selo-branco' : 'selo-sol'}`}>Pedindo a partir de 04/01</span>
+            <b style={{ marginTop: 6 }}>Preço de 2027 e entrega em até {DIAS_UTEIS_DEPOIS} dias úteis</b>
+            <span>Pode chegar depois do começo das aulas.</span>
+          </div>
         </div>
-        <input type="search" aria-label="Buscar escola" placeholder="Buscar escola" className="input min-h-12 text-base sm:w-72"
-          value={busca} onChange={e => setBusca(e.target.value)} />
       </div>
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-        {lista.map(e => (
-          <button key={e.id} type="button" onClick={() => escolher(e)}
-            className={clsx('group flex flex-col overflow-hidden rounded-2xl border-2 bg-superficie text-left transition hover:-translate-y-0.5 hover:border-marca-borda hover:shadow-lg motion-reduce:transform-none',
-              atual?.id === e.id ? 'border-marca' : 'border-borda')}>
-            <div className="relative aspect-[4/3] w-full bg-superficie-3">
-              {e.capa ? (
-                <Image src={`/uniformes/${e.capa}.jpg`} alt="" fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-cover" />
-              ) : (
-                <DesenhoUniforme camiseta={e.camiseta[0]} inferior={e.inferior} className="h-full w-full p-3" />
-              )}
-              {e.camiseta.length > 1 && (
-                <span className="absolute bottom-2 left-2 flex gap-1 rounded-full bg-superficie px-2 py-1" title={`${e.camiseta.length} cores de camiseta`}>
-                  {e.camiseta.map(c => <span key={c} className="h-3 w-3 rounded-full border border-black/20" style={{ backgroundColor: amostra(c) }} />)}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-1 flex-col p-3">
-              <span className="font-semibold leading-snug text-titulo">{e.nome}</span>
-              {e.apelido && <span className="text-sm text-suave">&ldquo;{e.apelido}&rdquo;</span>}
-              <span className="mt-auto pt-2 text-sm font-semibold text-marca-texto">Ver peças →</span>
-            </div>
-          </button>
-        ))}
-      </div>
-      {!lista.length && <p className="mt-6 text-suave">Nenhuma escola com esse nome. Fale com a Nice pelo WhatsApp.</p>}
     </section>
   )
 }
 
-function Catalogo({ escola, adicionar, trocarEscola }: { escola: Escola; adicionar: (i: ItemCarrinho) => void; trocarEscola: () => void }) {
+// ---- Peças --------------------------------------------------------------------------------
+
+function Catalogo({ escola, itens, agora, abrir, tituloRef }: {
+  escola: Escola; itens: ItemCarrinho[]; agora: Date | null; abrir: (chave: string) => void; tituloRef: React.RefObject<HTMLHeadingElement>
+}) {
   const grupos = useMemo(() => {
     const m = new Map<string, Produto[]>()
     for (const p of produtosVisiveis()) m.set(p.grupo, [...(m.get(p.grupo) ?? []), p])
     return Array.from(m.entries())
   }, [])
-  const temAsterisco = produtosVisiveis().some(p => p.semReajuste)
-  const idGrupo = (g: string) => `grupo-${g.toLowerCase().normalize('NFD').replace(/[^a-z]+/g, '-')}`
+  const idGrupo = (g: string) => `grupo-${semAcento(g).replace(/[^a-z]+/g, '-')}`
+  const naSacola = (chave: string) => itens.filter(i => i.chave === chave).reduce((s, i) => s + i.quantidade, 0)
+  const dentro = agora ? dentroDoPrazoDasAulas(agora) : true
+  let i = 0
 
   return (
-    <section>
-      <div className="flex flex-col gap-4 rounded-3xl border border-borda bg-superficie p-4 sm:flex-row sm:items-center sm:p-5">
-        <DesenhoUniforme camiseta={escola.camiseta[0]} inferior={escola.inferior} className="h-24 w-32 shrink-0 rounded-2xl bg-superficie-3 p-2" />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-2xl font-bold leading-tight text-titulo">{escola.nome}</h2>
-          <div className="mt-2 flex flex-wrap gap-2 text-sm">
-            <Etiqueta cor={escola.camiseta[0]}>Camiseta {escola.camiseta.join(', ').toLowerCase()}</Etiqueta>
-            <Etiqueta cor={escola.inferior}>Calças, bermudas e shorts-saia {(escola.inferior ?? 'cor a confirmar').toLowerCase()}</Etiqueta>
-          </div>
-        </div>
-        <button type="button" className="btn-secondary min-h-11 self-start" onClick={trocarEscola}>Trocar escola</button>
+    <>
+      <div style={{ paddingTop: 22 }}>
+        <h1 ref={tituloRef} tabIndex={-1} className="h2">Uniforme {escola.nome}</h1>
+        <p className="h2-apoio">Toque na peça para escolher o tamanho.</p>
+        <p className="aviso" style={{ marginTop: 14 }}>
+          <CalendarClock size={20} aria-hidden />
+          <span>{dentro
+            ? <>Pedindo até <b>{dataLimiteTexto()}</b>: preço de hoje e entrega <b>antes da volta às aulas</b>.</>
+            : <>Pedidos de agora: preço de 2027 e entrega em até {DIAS_UTEIS_DEPOIS} dias úteis.</>}</span>
+        </p>
       </div>
-
-      <nav aria-label="Tipos de peça" className="sticky top-0 z-10 -mx-4 mt-4 overflow-x-auto bg-fundo px-4 py-3">
-        <div className="flex gap-2">
-          {grupos.map(([g]) => (
-            <a key={g} href={`#${idGrupo(g)}`} className="shrink-0 rounded-full border border-borda-forte bg-superficie px-4 py-2 text-sm font-semibold text-conteudo hover:border-marca-borda">
-              {g}
-            </a>
-          ))}
-        </div>
+      <nav className="chips" aria-label="Tipos de peça">
+        {grupos.map(([g]) => <a key={g} className="chip toque" href={`#${idGrupo(g)}`}>{g}</a>)}
       </nav>
-
-      <p className="mt-2 rounded-xl bg-marca-suave px-4 py-3 text-sm text-conteudo">
-        Ficou entre dois tamanhos? Escolha o maior: o uniforme vai durar o ano todo.
-      </p>
-
       {grupos.map(([grupo, ps]) => (
-        <div key={grupo} id={idGrupo(grupo)} className="mt-8 scroll-mt-20">
-          <h3 className="mb-3 text-lg font-bold text-titulo">{grupo}</h3>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {ps.map(p => <CartaoProduto key={p.chave} escola={escola} produto={p} adicionar={adicionar} />)}
+        <section key={grupo} id={idGrupo(grupo)} style={{ scrollMarginTop: 80 }} aria-labelledby={`${idGrupo(grupo)}-t`}>
+          <h2 id={`${idGrupo(grupo)}-t`} className="h3">{grupo}{EXPLICA_GRUPO[grupo] && <small>{EXPLICA_GRUPO[grupo]}</small>}</h2>
+          <div className="pecas">
+            {ps.map(p => {
+              const qtd = naSacola(p.chave)
+              const cor = coresDe(escola, p)[0]
+              return (
+                <button key={p.chave} type="button" className="peca toque" style={{ '--i': i++ } as React.CSSProperties}
+                  onClick={() => abrir(p.chave)} aria-label={`${p.nome}, a partir de ${moeda(menorPreco(escola, p))}${qtd ? `, ${qtd} na sacola` : ''}`}>
+                  <span className="ladrilho">
+                    <Peca escola={escola} chave={p.chave} cor={cor} />
+                  </span>
+                  {qtd > 0 && <span className="peca-tem"><Check size={14} aria-hidden /> {qtd} na sacola</span>}
+                  {p.semReajuste && <span className="peca-conf">a confirmar *</span>}
+                  <span className="peca-info">
+                    <span className="peca-nome">{p.nome}</span>
+                    <span className="peca-de">a partir de</span>
+                    <span className="peca-preco num">{moeda(menorPreco(escola, p))}</span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
-        </div>
+        </section>
       ))}
-      {temAsterisco && (
-        <p className="mt-8 text-sm text-suave">* Peça com preço sem reajuste. A Nice confirma se continua disponível.</p>
+      {produtosVisiveis().some(p => p.semReajuste) && (
+        <p className="h2-apoio" style={{ marginTop: 26 }}>* Esta peça manteve o preço do ano passado. A Nice confirma se ainda tem.</p>
       )}
-    </section>
+    </>
   )
 }
 
-function Etiqueta({ cor, children }: { cor: string | null; children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-superficie-2 px-3 py-1 text-conteudo">
-      <span className="h-3 w-3 shrink-0 rounded-full border border-black/20" style={{ backgroundColor: amostra(cor) }} aria-hidden />
-      {children}
-    </span>
-  )
+function useEsc(fechar: () => void) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') fechar() }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [fechar])
 }
 
-function CartaoProduto({ escola, produto, adicionar }: { escola: Escola; produto: Produto; adicionar: (i: ItemCarrinho) => void }) {
+function FolhaPeca({ escola, produto, fechar, adicionar }: {
+  escola: Escola; produto: Produto; fechar: () => void; adicionar: (i: ItemCarrinho) => void
+}) {
   const tamanhos = tamanhosDe(produto)
   const cores = coresDe(escola, produto)
-  const [tamanho, setTamanho] = useState(tamanhos[0].tamanho)
+  const unico = tamanhos.length === 1
+  const [tamanho, setTamanho] = useState<string | null>(unico ? tamanhos[0].tamanho : null)
   const [cor, setCor] = useState(cores[0])
-  const [quantidade, setQuantidade] = useState(1)
-  const [adicionado, setAdicionado] = useState(false)
-  const foto = escola.fotos?.[produto.chave]
-  const precoUnico = produto.valorUnico != null || produto.valorBody != null
-  const id = `${escola.id}-${produto.chave}`
-  const valor = precoDoTamanho(escola, produto, tamanho)
+  const [qtd, setQtd] = useState(1)
+  const [guia, setGuia] = useState(false)
+  const [sugestao, setSugestao] = useState<{ idade: number; tamanho: string } | null>(null)
+  const [faltaTamanho, setFaltaTamanho] = useState(false)
+  const fecharRef = useRef<HTMLButtonElement>(null)
+  const temIdade = tamanhos.some(t => t.tamanho === '08')
+  const valor = tamanho ? precoDoTamanho(escola, produto, tamanho) : menorPreco(escola, produto)
+  let n = 0
 
-  function clicar() {
-    adicionar({ chave: produto.chave, nome: produto.nome, tamanho, cor, quantidade, valor })
-    setAdicionado(true)
-    setQuantidade(1)
-    window.setTimeout(() => setAdicionado(false), 1500)
+  useEffect(() => { fecharRef.current?.focus() }, [])
+  useEsc(fechar)
+
+  function escolherIdade(idade: number) {
+    const t = tamanhoPelaIdade(idade)
+    setTamanho(t); setSugestao({ idade, tamanho: t }); setFaltaTamanho(false)
+  }
+
+  function colocar() {
+    if (!tamanho) { setFaltaTamanho(true); return }
+    adicionar({ chave: produto.chave, nome: produto.nome, tamanho, cor, quantidade: qtd, valor })
   }
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-borda bg-superficie">
-      <div className="relative aspect-square w-full bg-superficie-2">
-        {foto ? (
-          <Image src={`/uniformes/${foto}.jpg`} alt={`${produto.nome} da ${escola.nome}`} fill sizes="(min-width: 1024px) 25vw, 50vw" className="object-contain p-2" />
-        ) : (
-          <Desenho chave={produto.chave} cor={cor} className="h-full w-full p-5" />
-        )}
-        {produto.semReajuste && (
-          <span className="absolute left-2 top-2 rounded-full bg-superficie px-2 py-0.5 text-xs font-semibold text-orange-700" title="Preço sem reajuste, disponibilidade a confirmar">
-            a confirmar *
-          </span>
-        )}
+    <div className="folha" role="dialog" aria-modal="true" aria-labelledby="folha-titulo">
+      <div className="folha-alca" aria-hidden />
+      <div className="folha-cab">
+        <h2 id="folha-titulo">{produto.nome}</h2>
+        <button ref={fecharRef} type="button" className="fechar toque" onClick={fechar} aria-label="Fechar"><X size={22} aria-hidden /></button>
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-3">
-        <div>
-          <h4 className="font-semibold leading-snug text-titulo">{produto.nome}</h4>
-          <p className="num text-lg font-bold text-marca-texto">{moeda(valor)}</p>
-          {!precoUnico && menorPreco(escola, produto) < valor && <p className="text-xs text-suave">a partir de {moeda(menorPreco(escola, produto))}</p>}
-        </div>
-        {cores.length > 1 ? (
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Cor de ${produto.nome}`}>
-            {cores.map(c => (
-              <button key={c} type="button" role="radio" aria-checked={cor === c} aria-label={c} title={c} onClick={() => setCor(c)}
-                className={clsx('h-8 w-8 rounded-full border-2 transition', cor === c ? 'border-marca ring-2 ring-marca-borda' : 'border-borda-forte')}
-                style={{ backgroundColor: amostra(c) }} />
-            ))}
+      <div className="folha-corpo">
+        <div className="folha-foto">
+          <span className="ladrilho"><Peca escola={escola} chave={produto.chave} cor={cor} /></span>
+          <div>
+            <p className="peca-de" style={{ paddingTop: 0 }}>{tamanho ? `Tamanho ${tamanho}` : 'a partir de'}</p>
+            <p className="peca-preco num" style={{ fontSize: 28 }}>{moeda(valor)}</p>
+            {produto.semReajuste && <p className="dica" style={{ marginTop: 4 }}>* A Nice confirma se ainda tem esta peça.</p>}
           </div>
-        ) : cores[0] ? (
-          <p className="flex items-center gap-2 text-xs text-suave">
-            <span className="h-3 w-3 shrink-0 rounded-full border border-black/20" style={{ backgroundColor: amostra(cores[0]) }} aria-hidden />
-            {cores[0]}
+        </div>
+
+        {!unico && (
+          <fieldset className="bloco">
+            <legend className="bloco-titulo"><span className="bloco-n" aria-hidden>{++n}</span> Tamanho</legend>
+            <div className="tams">
+              {tamanhos.map(t => (
+                <label key={t.tamanho} className="opcao">
+                  <input type="radio" name="tamanho" value={t.tamanho} checked={tamanho === t.tamanho}
+                    onChange={() => { setTamanho(t.tamanho); setFaltaTamanho(false); setSugestao(null) }} />
+                  <span className="tam">
+                    <b>{t.tamanho}</b>
+                    <span className="num">{moeda(precoDoTamanho(escola, produto, t.tamanho)).replace('R$', '').trim()}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {faltaTamanho && <p className="campo"><span className="erro"><AlertCircle size={18} aria-hidden /> Escolha o tamanho primeiro.</span></p>}
+            {temIdade && (
+              <>
+                <button type="button" className="ajuda" aria-expanded={guia} onClick={() => setGuia(g => !g)}>
+                  Não sei o tamanho
+                </button>
+                {guia && (
+                  <div className="idades">
+                    <p>Quantos anos a criança tem?</p>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(idade => (
+                      <button key={idade} type="button" className="idade toque" onClick={() => escolherIdade(idade)}
+                        aria-pressed={sugestao?.idade === idade}>{idade}</button>
+                    ))}
+                    {sugestao && (
+                      <p role="status">
+                        Pela idade, o tamanho é o <b>{sugestao.tamanho}</b> ({IDADE_DO_TAMANHO[sugestao.tamanho]}). Se a criança é grandinha, escolha um acima.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </fieldset>
+        )}
+
+        {cores.length > 1 && (
+          <fieldset className="bloco">
+            <legend className="bloco-titulo"><span className="bloco-n" aria-hidden>{++n}</span> Cor</legend>
+            <div className="cores">
+              {cores.map(c => (
+                <label key={c} className="opcao">
+                  <input type="radio" name="cor" value={c} checked={cor === c} onChange={() => setCor(c)} />
+                  <span className="corzinha"><i style={{ background: amostra(c) }} aria-hidden />{c}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {cores.length === 1 && cores[0] && (
+          <p className="dica" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <i style={{ width: 20, height: 20, borderRadius: 99, background: amostra(cores[0]), boxShadow: 'inset 0 0 0 1px var(--borda-forte)' }} aria-hidden />
+            Cor: {cores[0]}
           </p>
-        ) : null}
-        <div className="mt-auto space-y-2 pt-1">
-          <select id={`tam-${id}`} aria-label={`Tamanho de ${produto.nome}`} className="input min-h-11 text-base" value={tamanho} onChange={e => setTamanho(e.target.value)}>
-            {tamanhos.map(t => (
-              <option key={t.tamanho} value={t.tamanho}>
-                Tam. {t.tamanho}
-              </option>
-            ))}
-          </select>
-          <div className="flex items-center justify-between rounded-xl border border-borda-forte">
-            <button type="button" className="btn-icone h-11 w-11 justify-center text-conteudo" aria-label="Menos um" onClick={() => setQuantidade(q => Math.max(1, q - 1))}>
-              <Minus className="h-4 w-4" aria-hidden />
-            </button>
-            <span className="num font-semibold" aria-live="polite">{quantidade}</span>
-            <button type="button" className="btn-icone h-11 w-11 justify-center text-conteudo" aria-label="Mais um" onClick={() => setQuantidade(q => Math.min(20, q + 1))}>
-              <Plus className="h-4 w-4" aria-hidden />
-            </button>
+        )}
+
+        <div className="bloco">
+          <p className="bloco-titulo" id="t-qtd"><span className="bloco-n" aria-hidden>{++n}</span> Quantas?</p>
+          <div className="qtd" role="group" aria-labelledby="t-qtd">
+            <button type="button" onClick={() => setQtd(q => Math.max(1, q - 1))} aria-label="Tirar uma"><Minus size={22} aria-hidden /></button>
+            <output className="num" aria-live="polite">{qtd}</output>
+            <button type="button" onClick={() => setQtd(q => Math.min(20, q + 1))} aria-label="Pôr mais uma"><Plus size={22} aria-hidden /></button>
           </div>
-          <button type="button" className="btn-primary min-h-11 w-full justify-center" onClick={clicar} aria-label={`Adicionar ${produto.nome}`}>
-            {adicionado ? <><Check className="h-4 w-4" aria-hidden /> Adicionado</> : <><Plus className="h-4 w-4" aria-hidden /> Adicionar</>}
-          </button>
         </div>
       </div>
-    </article>
+      <div className="folha-pe">
+        <button type="button" className="btn btn-tinta largo" onClick={colocar}>
+          <ShoppingBag size={20} aria-hidden />
+          {tamanho ? <>Colocar na sacola · <span className="num">{moeda(valor * qtd)}</span></> : 'Escolha o tamanho'}
+        </button>
+      </div>
+    </div>
   )
 }
 
-function Carrinho({ escola, itens, mudarQuantidade, agora }: {
-  escola: Escola; itens: ItemCarrinho[]; mudarQuantidade?: (i: number, d: number) => void; agora: Date | null
+function FolhaSacola({ escola, itens, agora, fechar, mudarQuantidade, continuar }: {
+  escola: Escola; itens: ItemCarrinho[]; agora: Date | null; fechar: () => void; mudarQuantidade: (i: number, d: number) => void; continuar: () => void
 }) {
   const total = totalDe(itens)
+  const fecharRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => { fecharRef.current?.focus() }, [])
+  useEsc(fechar)
   return (
-    <aside className="card h-fit p-5 lg:sticky lg:top-4">
-      <h2 className="text-lg font-bold text-titulo">Seu pedido</h2>
-      <p className="text-sm text-suave">{escola.nome}</p>
-      <ul className="mt-3 divide-y divide-borda">
-        {itens.map((x, i) => (
-          <li key={`${x.chave}-${x.tamanho}-${x.cor}`} className="flex items-center gap-3 py-3 text-sm">
-            <Desenho chave={x.chave} cor={x.cor} className="h-10 w-10 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <p className="font-medium text-conteudo">{x.quantidade}× {x.nome}</p>
-              <p className="text-suave">{x.cor ? `${x.cor.toLowerCase()} · ` : ''}tam. {x.tamanho}</p>
-            </div>
-            {mudarQuantidade && (
-              <div className="flex items-center">
-                <button type="button" className="btn-icone text-suave" aria-label={`Tirar um ${x.nome}`} onClick={() => mudarQuantidade(i, -1)}>
-                  {x.quantidade === 1 ? <Trash2 className="h-4 w-4" aria-hidden /> : <Minus className="h-4 w-4" aria-hidden />}
-                </button>
-                <button type="button" className="btn-icone text-suave" aria-label={`Mais um ${x.nome}`} onClick={() => mudarQuantidade(i, 1)}>
-                  <Plus className="h-4 w-4" aria-hidden />
-                </button>
-              </div>
-            )}
-            <span className="num font-semibold text-conteudo">{moeda(x.valor * x.quantidade)}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-3 flex items-baseline justify-between border-t border-borda pt-3">
-        <span className="font-semibold text-conteudo">Total</span>
-        <span className="num text-2xl font-bold text-titulo">{moeda(total)}</span>
+    <div className="folha" role="dialog" aria-modal="true" aria-labelledby="sacola-titulo">
+      <div className="folha-alca" aria-hidden />
+      <div className="folha-cab">
+        <h2 id="sacola-titulo">Sua sacola</h2>
+        <button ref={fecharRef} type="button" className="fechar toque" onClick={fechar} aria-label="Fechar"><X size={22} aria-hidden /></button>
       </div>
-      <p className="mt-1 text-right text-sm text-suave">Sinal de 50% no Pix: <span className="num font-semibold text-conteudo">{moeda(sinalDe(total))}</span></p>
-      {agora && (
-        <p className="mt-4 flex gap-2 rounded-xl bg-marca-suave p-3 text-sm text-conteudo">
-          <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-marca-texto" aria-hidden />
-          <span>Entrega {textoPrazo(agora)}.</span>
-        </p>
-      )}
-    </aside>
+      <div className="folha-corpo">
+        {!itens.length && <p className="h2-apoio">Sua sacola está vazia. Escolha pelo menos uma peça.</p>}
+        <ListaItens escola={escola} itens={itens} mudarQuantidade={mudarQuantidade} />
+        {itens.length > 0 && (
+          <>
+            <div className="resumo">
+              <div className="total"><span>Total</span><span className="num">{moeda(total)}</span></div>
+              <div><span>Metade agora</span><b className="num">{moeda(sinalDe(total))}</b></div>
+            </div>
+            {agora && <p className="aviso" style={{ marginTop: 14 }}><CalendarClock size={20} aria-hidden /><span>Entrega {textoPrazo(agora)}.</span></p>}
+          </>
+        )}
+      </div>
+      <div className="folha-pe" style={{ display: 'grid', gap: 8 }}>
+        <button type="button" className="btn btn-tinta largo" onClick={continuar} disabled={!itens.length}>Continuar</button>
+        <button type="button" className="btn btn-texto largo" onClick={fechar}>Escolher mais peças</button>
+      </div>
+    </div>
   )
 }
 
-function Campo({ id, rotulo, valor, mudar, obrigatorio, tipo = 'text', placeholder, autoComplete }: {
-  id: string; rotulo: string; valor: string; mudar: (v: string) => void; obrigatorio?: boolean; tipo?: string; placeholder?: string; autoComplete?: string
-}) {
+function ListaItens({ escola, itens, mudarQuantidade }: { escola: Escola; itens: ItemCarrinho[]; mudarQuantidade?: (i: number, d: number) => void }) {
   return (
-    <div>
-      <label htmlFor={id} className="label">{rotulo}</label>
-      <input id={id} type={tipo} className="input min-h-12 text-base" value={valor} required={obrigatorio} placeholder={placeholder}
-        autoComplete={autoComplete} onChange={e => mudar(e.target.value)} />
+    <ul className="itens">
+      {itens.map((x, i) => (
+        <li key={`${x.chave}-${x.tamanho}-${x.cor}`} className="item">
+          <span className="ladrilho"><Peca escola={escola} chave={x.chave} cor={x.cor} /></span>
+          <div>
+            <p className="item-nome">{mudarQuantidade ? x.nome : `${x.quantidade}× ${x.nome}`}</p>
+            <p className="item-det">{x.cor ? `${x.cor} · ` : ''}tamanho {x.tamanho}</p>
+          </div>
+          <span className="item-preco num">{moeda(x.valor * x.quantidade)}</span>
+          {mudarQuantidade && (
+            <div className="item-acoes">
+              <div className="qtd" role="group" aria-label={`Quantidade de ${x.nome}`}>
+                <button type="button" onClick={() => mudarQuantidade(i, -1)} aria-label={`Tirar uma ${x.nome}`}><Minus size={20} aria-hidden /></button>
+                <output className="num">{x.quantidade}</output>
+                <button type="button" onClick={() => mudarQuantidade(i, 1)} aria-label={`Pôr mais uma ${x.nome}`}><Plus size={20} aria-hidden /></button>
+              </div>
+              <button type="button" className="tirar" onClick={() => mudarQuantidade(i, -x.quantidade)}>Tirar</button>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// ---- Dados ----------------------------------------------------------------------------------
+
+type Erros = Partial<Record<'responsavel' | 'telefone' | 'aluno', string>>
+
+function validar(c: DadosCliente): Erros {
+  const e: Erros = {}
+  if (!c.responsavel.trim()) e.responsavel = 'Escreva o seu nome.'
+  const dig = c.telefone.replace(/\D/g, '')
+  if (!dig) e.telefone = 'Escreva o seu WhatsApp, para a Nice falar com você.'
+  else if (dig.length < 10) e.telefone = 'Esse número parece incompleto. Confira o DDD.'
+  if (!c.aluno.trim()) e.aluno = 'Escreva o nome do aluno.'
+  return e
+}
+
+function Dados({ cliente, setCliente, vazio, continuar, voltarPecas, tituloRef }: {
+  cliente: DadosCliente; setCliente: React.Dispatch<React.SetStateAction<DadosCliente>>; vazio: boolean
+  continuar: () => void; voltarPecas: () => void; tituloRef: React.RefObject<HTMLHeadingElement>
+}) {
+  const [tentou, setTentou] = useState(false)
+  const erros = tentou ? validar(cliente) : {}
+  const qtdErros = Object.keys(erros).length
+
+  function enviar(ev: React.FormEvent) {
+    ev.preventDefault()
+    setTentou(true)
+    const e = validar(cliente)
+    const primeiro = (['responsavel', 'telefone', 'aluno'] as const).find(k => e[k])
+    if (primeiro) { document.getElementById(primeiro)?.focus(); return }
+    continuar()
+  }
+
+  const mudar = <K extends keyof DadosCliente>(k: K, v: DadosCliente[K]) => setCliente(c => ({ ...c, [k]: v }))
+
+  if (vazio) {
+    return (
+      <div className="cartao" style={{ marginTop: 22 }}>
+        <h1 ref={tituloRef} tabIndex={-1} className="h2">Sua sacola está vazia</h1>
+        <p className="h2-apoio">Escolha pelo menos uma peça.</p>
+        <button type="button" className="btn btn-tinta largo" style={{ marginTop: 18 }} onClick={voltarPecas}>Escolher as peças</button>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={enviar} noValidate className="cartao" style={{ marginTop: 22 }}>
+      <h1 ref={tituloRef} tabIndex={-1} className="h2">Para quem é o uniforme?</h1>
+      <p className="h2-apoio">Usamos só para avisar quando ficar pronto.</p>
+      {qtdErros > 0 && (
+        <p className="alerta" role="alert"><AlertCircle size={22} aria-hidden /> Falta preencher {qtdErros === 1 ? '1 coisa' : `${qtdErros} coisas`}. Está marcado em vermelho.</p>
+      )}
+      <div className="campos">
+        <Campo id="responsavel" rotulo="Seu nome" valor={cliente.responsavel} erro={erros.responsavel} mudar={v => mudar('responsavel', v)}
+          autoComplete="name" autoCapitalize="words" />
+        <Campo id="telefone" rotulo="Seu WhatsApp" valor={cliente.telefone} erro={erros.telefone} mudar={v => mudar('telefone', mascaraTelefone(v))}
+          tipo="tel" autoComplete="tel-national" exemplo="Com DDD. Exemplo: (12) 99999-9999" maxLength={15} />
+        <Campo id="aluno" rotulo="Nome do aluno" valor={cliente.aluno} erro={erros.aluno} mudar={v => mudar('aluno', v)} autoCapitalize="words" autoComplete="off" />
+        <Campo id="turma" rotulo="Série ou turma" opcional valor={cliente.turma} mudar={v => mudar('turma', v)} exemplo="Exemplo: 3º ano B" autoComplete="off" />
+        <div className="campo">
+          <label htmlFor="observacoes">Quer deixar um recado? <small>(não precisa)</small></label>
+          <textarea id="observacoes" rows={2} value={cliente.observacoes} onChange={e => mudar('observacoes', e.target.value)}
+            placeholder="Exemplo: separar em sacolas com o nome de cada filho" />
+        </div>
+      </div>
+      <button type="submit" className="btn btn-tinta largo" style={{ marginTop: 22 }}>Continuar para o pagamento</button>
+    </form>
+  )
+}
+
+function Campo({ id, rotulo, valor, mudar, erro, tipo = 'text', exemplo, opcional, autoComplete, autoCapitalize, maxLength }: {
+  id: string; rotulo: string; valor: string; mudar: (v: string) => void; erro?: string; tipo?: string; exemplo?: string; opcional?: boolean
+  autoComplete?: string; autoCapitalize?: string; maxLength?: number
+}) {
+  const descr = [exemplo && `${id}-ex`, erro && `${id}-erro`].filter(Boolean).join(' ') || undefined
+  return (
+    <div className="campo">
+      <label htmlFor={id}>{rotulo} {opcional && <small>(se souber)</small>}</label>
+      <input id={id} type={tipo} value={valor} onChange={e => mudar(e.target.value)} aria-invalid={erro ? true : undefined}
+        aria-describedby={descr} autoComplete={autoComplete} autoCapitalize={autoCapitalize} maxLength={maxLength} enterKeyHint="next"
+        inputMode={tipo === 'tel' ? 'tel' : undefined} />
+      {exemplo && <p id={`${id}-ex`} className="exemplo">{exemplo}</p>}
+      {erro && <p id={`${id}-erro`} className="erro"><AlertCircle size={18} aria-hidden /> {erro}</p>}
+    </div>
+  )
+}
+
+// ---- Pagamento --------------------------------------------------------------------------------
+
+const FORMAS: { forma: FormaSinal; nome: string; nota: string }[] = [
+  { forma: 'Pix', nome: 'Pix', nota: 'Sem taxa · menor valor' },
+  { forma: 'Cartão de débito', nome: 'Cartão de débito', nota: 'Tem a taxa do cartão' },
+  { forma: 'Cartão de crédito', nome: 'Cartão de crédito', nota: `Tem a taxa do cartão · até ${MAX_PARCELAS} vezes` },
+]
+
+function Pagamento({ escola, itens, cliente, setCliente, agora, mensagem, enviar, tituloRef }: {
+  escola: Escola; itens: ItemCarrinho[]; cliente: DadosCliente; setCliente: React.Dispatch<React.SetStateAction<DadosCliente>>
+  agora: Date | null; mensagem: string; enviar: () => void; tituloRef: React.RefObject<HTMLHeadingElement>
+}) {
+  const total = totalDe(itens)
+  const metade = sinalDe(total)
+  const resto = Math.round((total - metade) * 100) / 100
+  const noCartao = valorNaForma(metade, cliente.formaSinal, cliente.parcelas)
+  const taxa = Math.round((noCartao - metade) * 100) / 100
+  const pecas = itens.reduce((s, i) => s + i.quantidade, 0)
+
+  return (
+    <div style={{ display: 'grid', gap: 16, marginTop: 22 }}>
+      <section className="cartao">
+        <h1 ref={tituloRef} tabIndex={-1} className="h2">Para confirmar, você paga metade agora</h1>
+        <p className="h2-apoio">{pecas} {pecas === 1 ? 'peça' : 'peças'} · total <b className="num">{moeda(total)}</b></p>
+        <div className="metades">
+          <div className="metade agora"><span>Agora</span><b className="num">{moeda(noCartao)}</b></div>
+          <div className="metade"><span>Quando buscar</span><b className="num">{moeda(resto)}</b></div>
+        </div>
+
+        <fieldset className="formas" style={{ marginTop: 22 }}>
+          <legend className="bloco-titulo">Como quer pagar a metade?</legend>
+          {FORMAS.map(f => (
+            <label key={f.forma} className="opcao">
+              <input type="radio" name="forma" value={f.forma} checked={cliente.formaSinal === f.forma}
+                onChange={() => setCliente(c => ({ ...c, formaSinal: f.forma, parcelas: 1 }))} />
+              <span className="pag">
+                <span className="pag-radio" aria-hidden />
+                <span className="pag-nome"><b>{f.nome}</b><span>{f.nota}</span></span>
+                <span className="pag-valor num">{moeda(valorNaForma(metade, f.forma, 1))}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        {cliente.formaSinal === 'Cartão de crédito' && (
+          <fieldset className="bloco">
+            <legend className="bloco-titulo">Pode dividir em até {MAX_PARCELAS} vezes</legend>
+            <div className="vezes">
+              {Array.from({ length: MAX_PARCELAS }, (_, i) => i + 1).map(n => {
+                const v = valorNaForma(metade, 'Cartão de crédito', n)
+                return (
+                  <label key={n} className="opcao">
+                    <input type="radio" name="parcelas" checked={cliente.parcelas === n} onChange={() => setCliente(c => ({ ...c, parcelas: n }))} />
+                    <span className="tam">
+                      <b className="num">{n === 1 ? `1 vez de ${moeda(v)}` : `${n}x de ${moeda(Math.ceil((v / n) * 100) / 100)}`}</b>
+                      {n > 1 && <span className="num">total {moeda(v)}</span>}
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        {cliente.formaSinal !== 'Pix' && (
+          <p className="dica">O cartão cobra uma taxa da Nice. Por isso, no cartão a metade fica <b className="num">{moeda(noCartao)}</b> (<span className="num">{moeda(taxa)}</span> a mais). No Pix não tem taxa. A Nice manda o link do cartão pelo WhatsApp.</p>
+        )}
+        {cliente.formaSinal === 'Pix' && <ChavePix />}
+      </section>
+
+      <section className="cartao">
+        <h2 className="h3" style={{ marginTop: 0 }}>Seu pedido</h2>
+        <ListaItens escola={escola} itens={itens} />
+        {agora && <p className="aviso" style={{ marginTop: 14 }}><CalendarClock size={20} aria-hidden /><span>Entrega {textoPrazo(agora)}.</span></p>}
+      </section>
+
+      <section className="cartao">
+        <h2 className="h3" style={{ marginTop: 0 }}>Falta só um toque</h2>
+        <ol className="whats-passos">
+          <li><span className="passo-n" aria-hidden>1</span> O WhatsApp vai abrir com o pedido escrito.</li>
+          <li><span className="passo-n" aria-hidden>2</span><span>Aperte a setinha verde <span className="whats-seta" aria-hidden><Send size={16} /></span> para enviar.</span></li>
+          <li><span className="passo-n" aria-hidden>3</span> Depois, volte aqui.</li>
+        </ol>
+        <a className="btn btn-zap" href={mensagem ? linkWhatsApp(mensagem, escola) : '#'} target="_blank" rel="noopener noreferrer" onClick={enviar}>
+          <Send size={22} aria-hidden /> Mandar pedido no WhatsApp <span className="sr">(abre o WhatsApp)</span>
+        </a>
+      </section>
+    </div>
+  )
+}
+
+function ChavePix() {
+  const [copiou, setCopiou] = useState(false)
+  async function copiar() {
+    try { await navigator.clipboard.writeText(CHAVE_PIX); setCopiou(true) } catch { /* a chave fica visível para copiar à mão */ }
+  }
+  return (
+    <div className="pix">
+      <div>
+        <span className="dica" style={{ margin: 0, display: 'block' }}>Chave Pix da Nice (celular)</span>
+        <b className="num">{mascaraTelefone(CHAVE_PIX)}</b>
+      </div>
+      <button type="button" className="btn btn-claro" style={{ minHeight: 48 }} onClick={copiar}>
+        {copiou ? <><Check size={18} aria-hidden /> Copiada</> : <><Copy size={18} aria-hidden /> Copiar chave</>}
+      </button>
+      <p className="dica" style={{ width: '100%', margin: 0 }}>Pague e mande o comprovante na mesma conversa do WhatsApp.</p>
+    </div>
+  )
+}
+
+// ---- Pronto -------------------------------------------------------------------------------------
+
+function Pronto({ numero, total, cliente, agora, mensagem, escola, enviado, outroPedido, tituloRef }: {
+  numero: string | null; total: number; cliente: DadosCliente; agora: Date | null; mensagem: string; escola: Escola; enviado: boolean
+  outroPedido: () => void; tituloRef: React.RefObject<HTMLHeadingElement>
+}) {
+  const [resposta, setResposta] = useState<'sim' | 'nao' | null>(enviado ? null : 'nao')
+  const [copiou, setCopiou] = useState(false)
+  const metade = valorNaForma(sinalDe(total), cliente.formaSinal, cliente.parcelas)
+  async function copiar() {
+    try { await navigator.clipboard.writeText(mensagem); setCopiou(true) } catch { /* sem permissão */ }
+  }
+  return (
+    <div style={{ display: 'grid', gap: 16, marginTop: 22 }}>
+      {resposta !== 'sim' ? (
+        <section className="cartao centro">
+          <h1 ref={tituloRef} tabIndex={-1} className="h2">Você apertou a setinha verde no WhatsApp?</h1>
+          <p className="h2-apoio">O pedido só chega na Nice depois que você envia a mensagem.</p>
+          <div style={{ display: 'grid', gap: 10, marginTop: 18 }}>
+            <button type="button" className="btn btn-tinta largo" onClick={() => setResposta('sim')}><Check size={20} aria-hidden /> Sim, enviei</button>
+            <button type="button" className="btn btn-claro largo" onClick={() => setResposta('nao')}>Não deu certo</button>
+          </div>
+          {resposta === 'nao' && (
+            <div style={{ display: 'grid', gap: 10, marginTop: 18 }}>
+              <a className="btn btn-zap" href={mensagem ? linkWhatsApp(mensagem, escola) : '#'} target="_blank" rel="noopener noreferrer">
+                <Send size={22} aria-hidden /> Abrir o WhatsApp de novo
+              </a>
+              <button type="button" className="btn btn-texto largo" onClick={copiar}>
+                {copiou ? 'Pedido copiado ✓ Cole na conversa da Nice' : <><Copy size={18} aria-hidden /> Copiar o pedido</>}
+              </button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="cartao centro">
+          <div className="feito" aria-hidden>
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </div>
+          <h1 ref={tituloRef} tabIndex={-1} className="h2">Pronto! Pedido <span style={{ whiteSpace: 'nowrap' }}>{numero}</span> enviado</h1>
+          <p className="h2-apoio">A Nice responde no WhatsApp. Dica: tire um print desta tela.</p>
+          <div className="resumo" style={{ textAlign: 'left', marginTop: 18 }}>
+            <div><span>Escola</span><b>{escola.nome}</b></div>
+            <div><span>Total</span><b className="num">{moeda(total)}</b></div>
+            <div><span>Pagar agora ({cliente.formaSinal === 'Pix' ? 'Pix' : 'cartão'})</span><b className="num">{moeda(metade)}</b></div>
+            {agora && <div><span>Entrega</span><b>{textoPrazo(agora)}</b></div>}
+          </div>
+          {cliente.formaSinal === 'Pix' && <ChavePix />}
+        </section>
+      )}
+      <button type="button" className="btn btn-claro largo" onClick={outroPedido}>Fazer pedido para outro filho</button>
     </div>
   )
 }

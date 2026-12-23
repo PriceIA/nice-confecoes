@@ -123,7 +123,7 @@ export const ESCOLAS: Escola[] = [
   },
   {
     id: 'favo', nome: 'Escola Favo de Mel', camiseta: ['Amarela'], inferior: 'Azul-marinho com friso amarelo',
-    fotos: { mc: 'favo-camiseta', bermuda: 'favo-bermuda', tcalcaf: 'favo-calca', tcalcas: 'favo-calca', ssmeia: 'favo-shortssaia', ssinteira: 'favo-shortssaia' },
+    fotos: { mc: 'favo-camiseta', bermuda: 'favo-bermuda', ssmeia: 'favo-shortssaia', ssinteira: 'favo-shortssaia' },
   },
   { id: 'sebastiana', nome: 'EMEFI Professor Sebastiana Cobra', camiseta: ['Branca'], inferior: 'Azul-marinho com friso laranja' },
   { id: 'marilda', nome: 'Escola Estadual Marilda Ferreira Barros Brito Pereira', camiseta: ['Preta', 'Branca'], inferior: 'Azul-marinho' },
@@ -141,10 +141,48 @@ export const ESCOLAS: Escola[] = [
   { id: 'veris', nome: 'EE Profa. Maria Aparecida Veríssimo Madureira Ramos', camiseta: ['Azul-marinho', 'Preta'], inferior: null },
 ]
 
+/**
+ * Cor do cartão de cada escola no site (fundo + texto por cima + friso), tirada do tecido
+ * do uniforme. Camiseta branca nunca é o fundo (sumiria na página): usa-se a cor de baixo.
+ * Contraste do texto conferido pela fórmula WCAG (todos ≥ 4,5:1). Cor de TECIDO, não de tema.
+ */
+export const COR_ESCOLA: Record<string, { fundo: string; texto: string; friso: string }> = {
+  ciclo: { fundo: '#f5d00f', texto: '#14203f', friso: '#1f5fd1' },
+  favo: { fundo: '#1c2752', texto: '#ffffff', friso: '#f5d00f' },
+  transformar: { fundo: '#1b47c4', texto: '#ffffff', friso: '#f5d00f' },
+  sebastiana: { fundo: '#1c2752', texto: '#ffffff', friso: '#f28a1a' },
+  waldemar: { fundo: '#1c2752', texto: '#ffffff', friso: '#f28a1a' },
+  marilda: { fundo: '#1b1b1b', texto: '#ffffff', friso: '#ffffff' },
+  walter: { fundo: '#1f4fd8', texto: '#ffffff', friso: '#ffffff' },
+  cantinho: { fundo: '#1f4fd8', texto: '#ffffff', friso: '#ffffff' },
+  jardim: { fundo: '#f28a1a', texto: '#14203f', friso: '#1c2752' },
+  olga: { fundo: '#c62828', texto: '#ffffff', friso: '#ffffff' },
+  veris: { fundo: '#1c2752', texto: '#ffffff', friso: '#1b1b1b' },
+}
+export const corDaEscola = (e: Escola) => COR_ESCOLA[e.id] ?? { fundo: '#14203f', texto: '#ffffff', friso: '#ffd60a' }
+
+/** Idade aproximada de cada tamanho, para quem não sabe o tamanho da criança. */
+export const IDADE_DO_TAMANHO: Record<string, string> = {
+  '01': '1 ano', '02': '2 anos', '04': '3 e 4 anos', '06': '5 e 6 anos', '08': '7 e 8 anos', '10': '9 e 10 anos',
+  '12': '11 e 12 anos', '14': '13 e 14 anos', P: 'adolescente', M: 'adulto', G: 'adulto', GG: 'adulto',
+}
+/** Idade → tamanho sugerido (o guia "Não sei o tamanho"). */
+export function tamanhoPelaIdade(idade: number): string {
+  if (idade <= 1) return '01'
+  if (idade === 2) return '02'
+  if (idade <= 4) return '04'
+  if (idade <= 6) return '06'
+  if (idade <= 8) return '08'
+  if (idade <= 10) return '10'
+  if (idade <= 12) return '12'
+  if (idade <= 14) return '14'
+  return 'P'
+}
+
 /** Cor de amostra (bolinha) por nome de cor. É cor do TECIDO, não do tema: fica igual no claro e no escuro. */
 const AMOSTRA: Record<string, string> = {
   Branca: '#ffffff', Amarela: '#f5d00f', Laranja: '#f28a1a', Rosa: '#e84f9b', Verde: '#9ccc2b',
-  Azul: '#1f5fd1', Roxa: '#7b3fb0', Preta: '#1b1b1b', Vermelha: '#d32f2f', Vermelho: '#d32f2f', 'Azul-marinho': '#1c2752', 'Azul-royal': '#1f4fd8',
+  Azul: '#1f5fd1', Roxa: '#7b3fb0', Preta: '#1b1b1b', Vermelha: '#c62828', Vermelho: '#c62828', 'Azul-marinho': '#1c2752', 'Azul-royal': '#1f4fd8',
 }
 /** Cor do friso/faixa citada no nome da cor ("Azul-marinho com friso amarelo" → amarelo). */
 export function corDoFriso(cor: string | null): string | null {
