@@ -95,7 +95,11 @@ export type Escola = {
   especial?: boolean
   /** Camiseta de algodão só existe nesta cor. */
   algodao?: string
-  /** Qual WhatsApp recebe os pedidos desta escola. Sem valor = o da confecção. */
+  /**
+   * Qual WhatsApp recebe os pedidos desta escola. Regra do Pedro (23/12/2026): Walter
+   * Fortunato, Waldemar Ramos, Jardim Encantado / Nascimento & Goes e Olga Franco vão para
+   * a confecção (Vista Verde); todas as outras, sem valor aqui, vão para o da mãe.
+   */
   whatsapp?: 'confeccao' | 'mae'
   /** Foto por chave de produto (arquivo em /public/uniformes, sem extensão). */
   fotos?: Record<string, string>
@@ -118,10 +122,13 @@ export const ESCOLAS: Escola[] = [
   },
   { id: 'sebastiana', nome: 'EMEFI Professor Sebastiana Cobra', camiseta: ['Branca'], inferior: 'Azul-marinho com friso laranja' },
   { id: 'marilda', nome: 'Escola Estadual Marilda Ferreira Barros Brito Pereira', camiseta: ['Preta', 'Branca'], inferior: 'Azul-marinho' },
-  { id: 'waldemar', nome: 'EMEFI Professor Waldemar Ramos', camiseta: ['Branca com friso laranja'], inferior: 'Azul-marinho com friso laranja' },
-  { id: 'walter', nome: 'Escola Walter Fortunato', camiseta: ['Branca'], inferior: 'Azul-royal' },
+  { id: 'waldemar', nome: 'EMEFI Professor Waldemar Ramos', camiseta: ['Branca com friso laranja'], inferior: 'Azul-marinho com friso laranja', whatsapp: 'confeccao' },
+  { id: 'walter', nome: 'Escola Walter Fortunato', camiseta: ['Branca'], inferior: 'Azul-royal', whatsapp: 'confeccao' },
   { id: 'cantinho', nome: 'Cantinho da Criança', camiseta: ['Branca'], inferior: 'Azul-royal com faixa branca' },
-  { id: 'jardim', nome: 'Jardim Encantado / Nascimento Goes', camiseta: ['Laranja'], inferior: 'Azul-marinho com friso laranja' },
+  { id: 'jardim', nome: 'Jardim Encantado / Nascimento & Goes', camiseta: ['Laranja'], inferior: 'Azul-marinho com friso laranja', whatsapp: 'confeccao' },
+  // Não está no relatório de 2027: o Pedro mandou em 23/12/2026 como escola da confecção.
+  // "Vermelhinho" é a cor do uniforme; peças e cor das calças/bermudas ainda a confirmar.
+  { id: 'olga', nome: 'NEI Profa. Olga Franco Custódio (vermelhinho)', camiseta: ['Vermelha'], inferior: null, whatsapp: 'confeccao' },
   {
     id: 'transformar', nome: 'Centro Educacional Transformar', camiseta: ['Amarela com friso azul'], inferior: 'Azul-royal com friso amarelo', especial: true,
     fotos: { mc: 'transf-camiseta', hcapuz: 'transf-capuz', tcapuz: 'transf-capuz', mcapuz: 'transf-capuz', vgode: 'transf-vgode' },
@@ -132,7 +139,7 @@ export const ESCOLAS: Escola[] = [
 /** Cor de amostra (bolinha) por nome de cor. É cor do TECIDO, não do tema: fica igual no claro e no escuro. */
 const AMOSTRA: Record<string, string> = {
   Branca: '#ffffff', Amarela: '#f5d00f', Laranja: '#f28a1a', Rosa: '#e84f9b', Verde: '#9ccc2b',
-  Azul: '#1f5fd1', Roxa: '#7b3fb0', Preta: '#1b1b1b', 'Azul-marinho': '#1c2752', 'Azul-royal': '#1f4fd8',
+  Azul: '#1f5fd1', Roxa: '#7b3fb0', Preta: '#1b1b1b', Vermelha: '#d32f2f', 'Azul-marinho': '#1c2752', 'Azul-royal': '#1f4fd8',
 }
 export function amostra(cor: string | null): string {
   if (!cor) return '#c8c8c8'
@@ -176,7 +183,7 @@ export function coresDe(escola: Escola, p: Produto): string[] {
 
 /**
  * A Nice tem dois WhatsApp: o da confecção e o da mãe do Pedro. Cada escola cai em um
- * deles (`Escola.whatsapp`); a divisão o Pedro ainda vai mandar. Só dígitos com DDI
+ * deles (`Escola.whatsapp`). Só dígitos com DDI
  * (ex.: 5544999990000). Número vazio = o WhatsApp abre e o cliente escolhe o contato.
  */
 export const WHATSAPP: Record<'confeccao' | 'mae', string> = {
@@ -325,7 +332,7 @@ export function mensagemDoPedido(numero: string, escola: Escola, itens: ItemCarr
 }
 
 export function linkWhatsApp(texto: string, escola: Escola): string {
-  const numero = WHATSAPP[escola.whatsapp ?? 'confeccao']
+  const numero = WHATSAPP[escola.whatsapp ?? 'mae']
   const destino = numero ? `https://wa.me/${numero}` : 'https://wa.me/'
   return `${destino}?text=${encodeURIComponent(texto)}`
 }

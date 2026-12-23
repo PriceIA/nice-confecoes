@@ -18,7 +18,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   do Asaas embutida no valor mostrado ao cliente (taxas passadas por voz, conferir no painel do Asaas).
 - Prazo: pedido até 03/01/2027 entrega antes das aulas; depois, 25 dias úteis.
 - `ROTAS_ABERTAS`/`ehRotaAberta` em `permissoes.ts`; o middleware libera essas rotas antes de consultar o Supabase.
-- Pendente: números dos dois WhatsApp e qual escola vai para cada um; tabela 2026 para quem pede antes de 04/01;
+- Divisão dos WhatsApp (23/12): Walter Fortunato, Waldemar Ramos, Jardim Encantado / Nascimento & Goes e a nova
+  NEI Profa. Olga Franco Custódio (vermelhinho, peças a confirmar) vão para a confecção; as outras, para o da mãe.
+- Pendente: números dos dois WhatsApp; tabela 2026 para quem pede antes de 04/01;
   cores da Maria Aparecida Veríssimo; fotos das outras escolas; QR Code do Pix.
 
 ### Menu lateral escondível e tamanho do texto (11/12/2026)
