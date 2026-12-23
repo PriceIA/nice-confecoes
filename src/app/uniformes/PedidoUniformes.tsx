@@ -309,7 +309,7 @@ export default function PedidoUniformes() {
         </>
       )}
 
-      {aviso && (
+      {aviso && !folha && (
         <div className="toast" aria-hidden>
           <Check size={20} aria-hidden /> {aviso}
         </div>
